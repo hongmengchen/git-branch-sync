@@ -191,18 +191,20 @@ ipcMain.handle('update-settings', async (_event, updates) => {
 })
 async function downloadUpdate() {
   if (downloadInProgress || state.update !== 'available') return
-  downloadInProgress = true; state.update = 'downloading'; notify()
-  try { await autoUpdater.downloadUpdate() } catch { state.update = 'error'; state.updateMessage = '下载更新失败，请检查网络后重试。'; notify() } finally { downloadInProgress = false }
+  downloadInProgress = true; state.update = 'downloading'; state.updateProgress = null; state.updateErrorPhase = ''; state.updateMessage = ''; notify()
+  try { await autoUpdater.downloadUpdate() } catch { state.update = 'error'; state.updateErrorPhase = 'download'; state.updateMessage = '下载更新失败，请检查网络后重试。'; notify() } finally { downloadInProgress = false }
 }
-ipcMain.handle('check-update', async () => { if (!app.isPackaged) { state.update = 'dev'; notify(); return } if (process.platform === 'darwin') { await shell.openExternal('https://github.com/hongmengchen/git-branch-sync/releases/latest'); return } if (state.update === 'available') return downloadUpdate(); try { await autoUpdater.checkForUpdates() } catch (e) { state.update = 'error'; state.updateMessage = '无法检查更新，请检查网络后重试。'; notify() } })
-ipcMain.handle('install-update', () => { if (state.update === 'downloaded') { if (settingsWriting || [...jobs.values()].some(job => job.busy || job.pending)) throw new Error('请等待同步或文件操作完成后再安装更新。'); quitting = true; autoUpdater.quitAndInstall(false, true) } })
+ipcMain.handle('open-releases', () => shell.openExternal('https://github.com/hongmengchen/git-branch-sync/releases/latest'))
+ipcMain.handle('check-update', async () => { if (!app.isPackaged) { state.update = 'dev'; notify(); return } if (process.platform === 'darwin') { await shell.openExternal('https://github.com/hongmengchen/git-branch-sync/releases/latest'); return } if (state.update === 'error' && state.updateErrorPhase === 'download') state.update = 'available'; if (state.update === 'available') return downloadUpdate(); try { await autoUpdater.checkForUpdates() } catch (e) { state.update = 'error'; state.updateErrorPhase = 'check'; state.updateMessage = '无法检查更新，请检查网络后重试。'; notify() } })
+ipcMain.handle('install-update', () => { if (state.update === 'downloaded' || (state.update === 'error' && state.updateErrorPhase === 'install')) { if (settingsWriting || [...jobs.values()].some(job => job.busy || job.pending)) throw new Error('请等待同步或文件操作完成后再安装更新。'); quitting = true; autoUpdater.quitAndInstall(false, true) } })
 autoUpdater.autoDownload = false
 autoUpdater.autoInstallOnAppQuit = false
-autoUpdater.on('checking-for-update', () => { state.update = 'checking'; notify() })
+autoUpdater.on('checking-for-update', () => { state.update = 'checking'; state.updateErrorPhase = ''; state.updateMessage = ''; notify() })
 autoUpdater.on('update-available', info => { state.update = 'available'; state.updateVersion = info.version; notify(); if (config.updates.autoDownload) downloadUpdate() })
 autoUpdater.on('update-not-available', () => { state.update = 'latest'; notify() })
 autoUpdater.on('update-downloaded', info => { state.update = 'downloaded'; state.updateVersion = info.version; notify() })
-autoUpdater.on('error', () => { quitting = false; state.update = 'error'; state.updateMessage = '更新失败，请检查网络后重试。'; notify() })
+autoUpdater.on('download-progress', progress => { if (state.update === 'downloading' && Number.isFinite(progress.percent)) { state.updateProgress = Math.max(0, Math.min(100, progress.percent)); notify() } })
+autoUpdater.on('error', () => { state.updateErrorPhase = quitting ? 'install' : state.update === 'downloading' ? 'download' : 'check'; quitting = false; state.update = 'error'; state.updateMessage = state.updateErrorPhase === 'install' ? '无法启动安装程序，请重试或前往版本页面下载安装。' : state.updateErrorPhase === 'download' ? '下载更新失败，请检查网络后重试。' : '检查更新失败，请检查网络后重试。'; notify() })
 function showWindow() { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } }
 function updateTray() {
   if (!tray) return

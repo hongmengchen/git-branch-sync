@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld('branchSync', {
   changes: path => ipcRenderer.invoke('changes', path), changeContent: (path, file, side) => ipcRenderer.invoke('change-content', path, file, side),
   changeAction: (path, file, action) => ipcRenderer.invoke('change-action', path, file, action),
   trashBatch: (path, files) => ipcRenderer.invoke('trash-batch', path, files),
-  checkUpdate: () => ipcRenderer.invoke('check-update'), installUpdate: () => ipcRenderer.invoke('install-update'),
+  checkUpdate: () => ipcRenderer.invoke('check-update'), installUpdate: () => ipcRenderer.invoke('install-update'), openReleases: () => ipcRenderer.invoke('open-releases'),
   updateSettings: updates => ipcRenderer.invoke('update-settings', updates),
   onState: callback => { const listener = (_event, state) => callback(state); ipcRenderer.on('state', listener); return () => ipcRenderer.removeListener('state', listener) }
 })
