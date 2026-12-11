@@ -1,0 +1,60 @@
+{
+  "name": "git-branch-sync",
+  "productName": "Branch Sync",
+  "version": "0.1.0",
+  "description": "Keep a local Git branch up to date safely",
+  "author": "hongmengchen",
+  "license": "MIT",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "start": "electron .",
+    "dist": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "test": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./test-sync.ps1"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.3",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.12",
+    "vite": "^6.1.0"
+  },
+  "build": {
+    "appId": "com.hongmengchen.branchsync",
+    "productName": "Branch Sync",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "sync.ps1",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "sync.ps1",
+      "electron/run-sync.ps1"
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false,
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "hongmengchen",
+      "repo": "git-branch-sync"
+    },
+    "artifactName": "Branch-Sync-Setup-${version}.${ext}"
+  }
+}
