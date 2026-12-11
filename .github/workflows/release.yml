@@ -41,18 +41,10 @@ jobs:
       - run: npm run dist:mac
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Verify macOS app starts
+      # Explicit ad-hoc signing is configured in package.json; no certificate is required.
+      - name: Verify signed macOS DMGs and launch Apple Silicon app
         shell: bash
-        run: |
-          compgen -G 'release/*-mac-arm64.dmg' > /dev/null
-          compgen -G 'release/*-mac-x64.dmg' > /dev/null
-          app="release/mac-arm64/Branch Sync.app/Contents/MacOS/Branch Sync"
-          test -x "$app"
-          "$app" --user-data-dir="$RUNNER_TEMP/branch-sync-smoke" > "$RUNNER_TEMP/branch-sync-smoke.log" 2>&1 &
-          pid=$!
-          sleep 10
-          if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/branch-sync-smoke.log"; exit 1; fi
-          kill "$pid"
+        run: bash scripts/verify-macos-release.sh
       - name: Name macOS installers by chip
         shell: bash
         run: |
@@ -63,8 +55,20 @@ jobs:
           name: macos-release
           path: release/*.dmg
           if-no-files-found: error
+  macos-intel-smoke:
+    needs: macos
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-release
+          path: release
+      - name: Verify and launch Intel app from DMG
+        shell: bash
+        run: bash scripts/verify-macos-release.sh --smoke-only
   publish:
-    needs: [windows, macos]
+    needs: [windows, macos, macos-intel-smoke]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

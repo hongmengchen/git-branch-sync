@@ -68,8 +68,12 @@
         "dmg"
       ],
       "icon": "assets/icon-mac.png",
-      "identity": null,
-      "artifactName": "Branch-Sync-${version}-mac-${arch}.${ext}"
+      "identity": "-",
+      "artifactName": "Branch-Sync-${version}-mac-${arch}.${ext}",
+      "hardenedRuntime": false,
+      "preAutoEntitlements": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
     }
   },
   "overrides": {
