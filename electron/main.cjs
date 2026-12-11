@@ -1,11 +1,11 @@
 const { app, BrowserWindow, dialog, ipcMain, Tray, Menu } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const path = require('node:path')
-const fs = require('node:fs/promises')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
-const { migrateSettings } = require('./settings.cjs')
+const { createSettingsStore } = require('./settings.cjs')
 const { listChanges, readChanges } = require('./changes.cjs')
+const { createScheduler } = require('./scheduler.cjs')
 const exec = promisify(execFile)
 let win, tray, quitting = false
 let config = { repos: [] }
@@ -14,7 +14,8 @@ let state = { history: [], update: 'idle', version: app.getVersion(), jobs: {} }
 const notify = () => { state.jobs = Object.fromEntries([...jobs].map(([key, job]) => [key, { running: job.running, busy: job.busy, message: job.message }])); updateTray(); if (win && !win.isDestroyed()) win.webContents.send('state', { ...state }) }
 const log = (repo, message) => { getJob(repo).message = message; state.history = [{ message, repo: repo.path, time: new Date().toISOString() }, ...state.history].slice(0, 100); notify() }
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json')
-async function save() { await fs.mkdir(app.getPath('userData'), { recursive: true }); await fs.writeFile(settingsPath(), JSON.stringify(config, null, 2)) }
+let settingsStore
+function save() { return settingsStore.save(config) }
 async function git(folder, args) {
   const { stdout } = await exec('git', ['-C', folder, ...args], { timeout: 20000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' } })
   return stdout.trim()
@@ -28,7 +29,7 @@ async function inspect(folder) {
   return { root, branches, defaultBranch }
 }
 function getRepo(folder) { const repo = config.repos.find(r => r.path === folder); if (!repo) throw new Error('找不到该仓库。'); return repo }
-function getJob(repo) { if (!jobs.has(repo.path)) jobs.set(repo.path, { running: false, busy: false }); return jobs.get(repo.path) }
+function getJob(repo) { return scheduler.jobFor(repo) }
 async function sync(repo) {
   const job = getJob(repo)
   if (job.busy) return
@@ -40,7 +41,7 @@ async function sync(repo) {
   } catch (error) { log(repo, `检查失败：${error.killed ? '连接超时。' : (error.stderr || error.message).trim()}`) }
   finally { job.busy = false; notify() }
 }
-function stop(repo) { const job = getJob(repo); clearInterval(job.timer); job.running = false; notify() }
+const scheduler = createScheduler({ jobs, save, sync, log, notify })
 ipcMain.handle('initial', async () => ({ config, state }))
 ipcMain.handle('choose', async () => {
   const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: '选择 Git 仓库' })
@@ -48,7 +49,7 @@ ipcMain.handle('choose', async () => {
   const info = await inspect(result.filePaths[0])
   const existing = config.repos.find(r => r.path.toLowerCase() === info.root.toLowerCase())
   if (existing) return { repo: existing, branches: info.branches, config }
-  const repo = { path: info.root, branch: [info.defaultBranch, 'main', 'master', info.branches[0]].find(b => info.branches.includes(b)), minutes: 15 }
+  const repo = { path: info.root, branch: [info.defaultBranch, 'main', 'master', info.branches[0]].find(b => info.branches.includes(b)), minutes: 15, enabled: false }
   config.repos.push(repo); await save(); log(repo, '仓库已添加，可以开始同步。')
   return { repo, branches: info.branches, config }
 })
@@ -57,7 +58,7 @@ ipcMain.handle('changes', async (_event, folder) => listChanges(getRepo(folder).
 ipcMain.handle('change-content', async (_event, folder, file, side) => readChanges(getRepo(folder).path, file, side))
 ipcMain.handle('configure', async (_event, changes) => {
   const repo = getRepo(changes.path), job = getJob(repo)
-  if (job.running || job.busy) throw new Error('请先停止此仓库的同步，等待当前检查结束。')
+  if (job.running || job.busy || job.pending) throw new Error('请先停止此仓库的同步，等待当前检查结束。')
   const info = await inspect(repo.path)
   if (!info.branches.includes(changes.branch)) throw new Error('请选择有效的本地分支。')
   const minutes = Number(changes.minutes)
@@ -66,14 +67,11 @@ ipcMain.handle('configure', async (_event, changes) => {
 })
 ipcMain.handle('remove', async (_event, folder) => {
   const repo = getRepo(folder), job = getJob(repo)
-  if (job.running || job.busy) throw new Error('请先停止此仓库的同步，等待当前检查结束。')
+  if (job.running || job.busy || job.pending) throw new Error('请先停止此仓库的同步，等待当前检查结束。')
   config.repos = config.repos.filter(r => r !== repo); jobs.delete(folder); await save(); notify(); return config
 })
 ipcMain.handle('toggle', async (_event, folder) => {
-  const repo = getRepo(folder), job = getJob(repo)
-  if (job.running) { stop(repo); log(repo, '定时同步已停止。'); return }
-  if (job.busy) throw new Error('请等待当前检查结束。')
-  job.running = true; job.timer = setInterval(() => sync(repo), repo.minutes * 60000); log(repo, `定时同步已启动，每 ${repo.minutes} 分钟检查。`); sync(repo)
+  await scheduler.toggle(getRepo(folder))
 })
 ipcMain.handle('sync', async (_event, folder) => { const repo = getRepo(folder); if (getJob(repo).busy) throw new Error('正在检查，请稍候。'); sync(repo) })
 ipcMain.handle('check-update', async () => { if (!app.isPackaged) { state.update = 'dev'; notify(); return } try { await autoUpdater.checkForUpdates() } catch (e) { state.update = 'error'; state.updateMessage = '无法检查更新，请检查网络后重试。'; notify() } })
@@ -98,7 +96,8 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
   app.on('second-instance', showWindow)
   app.on('before-quit', () => { quitting = true })
   app.whenReady().then(async () => {
-    try { config = migrateSettings(JSON.parse(await fs.readFile(settingsPath(), 'utf8'))) } catch {}
+    settingsStore = createSettingsStore(settingsPath())
+    try { config = await settingsStore.load() } catch {}
     win = new BrowserWindow({ width: 1060, height: 730, minWidth: 850, minHeight: 620, backgroundColor: '#111318', title: 'Branch Sync', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } })
     win.on('close', event => { if (!quitting) { event.preventDefault(); win.hide() } })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -108,6 +107,7 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
     tray.on('click', () => tray.popUpContextMenu())
     tray.on('double-click', showWindow)
     await win.loadFile(path.join(__dirname, '../dist/index.html'))
+    scheduler.restore(config.repos)
     if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {})
   })
 }
