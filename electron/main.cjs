@@ -111,14 +111,14 @@ ipcMain.handle('cleanup-confirm', async (_event, folder, ids) => {
   if (candidates.some(item => !item)) throw new Error('候选列表已变化，请刷新后重新选择。')
   job.busy = true; notify()
   try {
-    const detail = candidates.map(item => item.type === 'remote' ? `远程：${item.remote}/${item.name}` : `本地：${item.name}${item.worktree ? '；删除 worktree：' + item.worktree : ''}`).join('\n')
+    const detail = candidates.map(item => `${item.name}：${[item.local && '本地', ...item.remotes.map(remote => `远程 ${remote.remote}`)].filter(Boolean).join('、')}${item.local?.worktree ? '；删除 worktree：' + item.local.worktree : ''}`).join('\n')
     const result = await dialog.showMessageBox(win, { type: 'warning', title: '确认清理分支', message: `确定将以下 ${candidates.length} 项加入删除队列？`, detail: detail + '\n\n远程分支会从服务器删除，worktree 目录会被删除；执行前再次检查，无法保证可恢复。', buttons: ['取消', '确认加入队列'], defaultId: 0, cancelId: 0, noLink: true })
     if (result.response !== 1) { job.busy = false; notify(); return false }
     job.cleanup.queue = candidates.map(item => ({ ...item, status: '等待中' })); notify()
     ;(async () => {
       for (const item of job.cleanup.queue) {
         item.status = '删除中'; notify()
-        try { await removeCandidate(repo.path, repo.branch, item); item.status = '已删除'; log(repo, `已清理${item.type === 'remote' ? '远程' : '本地'}分支：${item.remote ? item.remote + '/' : ''}${item.name}`) }
+        try { await removeCandidate(repo.path, repo.branch, item); item.status = '已删除'; log(repo, `已清理分支：${item.name}`) }
         catch (error) { item.status = '失败'; item.error = (error.stderr || error.message).trim(); notify() }
       }
       job.busy = false; notify(); branchIndex.refreshKnown(repo); await refreshCleanup(repo)

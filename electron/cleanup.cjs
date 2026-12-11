@@ -30,38 +30,51 @@ async function scanCleanup(repo, protectedBranch) {
   const raw = await git(repo, ['worktree', 'list', '--porcelain', '-z'])
   const worktrees = raw.split('\0\0').filter(Boolean).map(block => Object.fromEntries(block.split('\0').filter(Boolean).map(line => { const i = line.indexOf(' '); return i < 0 ? [line, true] : [line.slice(0, i), line.slice(i + 1)] })))
   const local = (await git(repo, ['for-each-ref', '--format=%(refname)%00%(objectname)', 'refs/heads/'])).trim().split(/\r?\n/).filter(Boolean)
-  const candidates = []
-  const blockedNames = new Set()
+  const groups = new Map()
+  const add = (name, item) => {
+    if (!groups.has(name)) groups.set(name, { id: `branch:${name}`, name, base: base.oid, local: null, remotes: [], blocked: false })
+    const group = groups.get(name)
+    if (item.local) group.local = item.local
+    if (item.remote) group.remotes.push(item.remote)
+    if (item.blocked) group.blocked = true
+  }
+  async function comparison(oid) {
+    const [ahead, behind] = (await git(repo, ['rev-list', '--left-right', '--count', `${oid}...${base.oid}`])).trim().split(/\s+/).map(Number)
+    return { ahead, behind }
+  }
   for (const line of local) {
     const [ref, oid] = line.split('\0'), name = ref.slice('refs/heads/'.length)
     if (protectedNames.has(name)) continue
     const wt = worktrees.find(w => w.branch === ref)
-    if (wt && (wt === worktrees[0] || wt.locked || wt.prunable)) { blockedNames.add(name); continue }
-    if (wt && (await git(wt.worktree, ['status', '--porcelain=v1', '--untracked-files=all', '--ignored=matching', '--ignore-submodules=none'])).trim()) { blockedNames.add(name); continue }
-    if (await merged(repo, base.oid, oid)) candidates.push({ id: `local:${name}`, type: 'local', name, oid, worktree: wt?.worktree || '', base: base.oid })
-    else blockedNames.add(name)
+    if (wt && (wt === worktrees[0] || wt.locked || wt.prunable)) { add(name, { blocked: true }); continue }
+    if (wt && (await git(wt.worktree, ['status', '--porcelain=v1', '--untracked-files=all', '--ignored=matching', '--ignore-submodules=none'])).trim()) { add(name, { blocked: true }); continue }
+    if (await merged(repo, base.oid, oid)) add(name, { local: { oid, worktree: wt?.worktree || '', ...await comparison(oid) } })
+    else add(name, { blocked: true })
   }
   for (const state of states) for (const ref of state.refs) {
-    if (protectedNames.has(ref.name) || blockedNames.has(ref.name)) continue
+    if (protectedNames.has(ref.name)) continue
     try {
-      if (await merged(repo, base.oid, ref.oid)) candidates.push({ id: `remote:${state.remote}:${ref.name}`, type: 'remote', remote: state.remote, name: ref.name, oid: ref.oid, worktree: '', base: base.oid })
-    } catch { /* Remote commit is not available locally; fetch it before reconsidering. */ }
+      if (await merged(repo, base.oid, ref.oid)) add(ref.name, { remote: { remote: state.remote, oid: ref.oid, ...await comparison(ref.oid) } })
+      else add(ref.name, { blocked: true })
+    } catch { add(ref.name, { blocked: true }) }
   }
-  return { base: `origin/${origin.defaultBranch}`, candidates }
+  return { base: `origin/${origin.defaultBranch}`, candidates: [...groups.values()].filter(group => !group.blocked).map(({ blocked, ...group }) => group) }
 }
 async function removeCandidate(repo, protectedBranch, candidate) {
   const current = (await scanCleanup(repo, protectedBranch)).candidates.find(item => item.id === candidate.id)
-  if (!current || current.oid !== candidate.oid || current.base !== candidate.base || current.worktree !== candidate.worktree) throw new Error('分支、基准或工作区状态已变化，请重新审查。')
-  if (current.type === 'remote') {
-    const ref = `refs/heads/${current.name}`
-    await git(repo, ['push', `--force-with-lease=${ref}:${current.oid}`, '--', current.remote, `:${ref}`])
-  } else {
-    if (current.worktree) await git(repo, ['worktree', 'remove', '--', current.worktree])
-    try { await git(repo, ['branch', '-d', '--', current.name]) }
-    catch (error) {
-      if (current.worktree) throw new Error(`worktree 已删除，但分支删除失败：${(error.stderr || error.message).trim()}`)
-      throw error
+  if (!current || JSON.stringify(current) !== JSON.stringify({ id: candidate.id, name: candidate.name, base: candidate.base, local: candidate.local, remotes: candidate.remotes })) throw new Error('分支、基准或工作区状态已变化，请重新审查。')
+  const completed = []
+  try {
+    for (const remote of current.remotes) {
+      const ref = `refs/heads/${current.name}`
+      await git(repo, ['push', `--force-with-lease=${ref}:${remote.oid}`, '--', remote.remote, `:${ref}`])
+      completed.push(`远程 ${remote.remote}/${current.name}`)
     }
+    if (current.local?.worktree) { await git(repo, ['worktree', 'remove', '--', current.local.worktree]); completed.push('worktree') }
+    if (current.local) { await git(repo, ['branch', '-d', '--', current.name]); completed.push(`本地 ${current.name}`) }
+  } catch (error) {
+    if (completed.length) throw new Error(`已删除 ${completed.join('、')}；后续清理失败：${(error.stderr || error.message).trim()}`)
+    throw error
   }
 }
 module.exports = { scanCleanup, removeCandidate }
