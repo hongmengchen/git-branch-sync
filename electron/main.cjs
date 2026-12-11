@@ -228,6 +228,9 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
     tray.on('click', () => tray.popUpContextMenu())
     tray.on('double-click', showWindow)
     await win.loadFile(path.join(__dirname, '../dist/index.html'))
+    // CI needs proof that Electron reached the loaded window, not just that a
+    // process exists (Gatekeeper can hold a process before its code runs).
+    if (process.env.BRANCH_SYNC_SMOKE_TEST === '1') console.log('BRANCH_SYNC_WINDOW_LOADED')
     scheduler.restore(config.repos)
     for (const repo of config.repos) branchIndex.refreshKnown(repo)
     setInterval(() => { if (!quitting) for (const repo of config.repos) branchIndex.refreshKnown(repo) }, 15 * 60000).unref()

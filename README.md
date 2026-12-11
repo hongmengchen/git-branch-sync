@@ -4,7 +4,7 @@ Windows 和 macOS 桌面工具：定时检查远程更新，让本地 Git 主分
 
 ## 安装
 
-从 [最新版本](https://github.com/hongmengchen/git-branch-sync/releases/latest) 下载适合你电脑的安装包：Windows x64 下载 `Branch-Sync-Setup`；macOS Apple 芯片下载 `mac-Apple-Silicon-arm64.dmg`，Intel 芯片下载 `mac-Intel-x64.dmg`，打开后将应用拖入 Applications。请先安装 Git 并配置远程仓库的凭据；macOS 可能需要安装 Xcode 命令行工具。安装包目前未签名和公证，Windows 可能显示发布者未知；macOS 首次打开可能被 Gatekeeper 拦截，请在「系统设置 > 隐私与安全性」中查看提示并选择仍要打开。
+从 [最新版本](https://github.com/hongmengchen/git-branch-sync/releases/latest) 下载适合你电脑的安装包：Windows x64 下载 `Branch-Sync-Setup`；macOS Apple 芯片下载 `mac-Apple-Silicon-arm64.dmg`，Intel 芯片下载 `mac-Intel-x64.dmg`，打开后将应用拖入 Applications。请先安装 Git 并配置远程仓库的凭据；macOS 可能需要安装 Xcode 命令行工具。Windows 安装包可能显示发布者未知。新的 macOS 构建使用免费的 Ad-hoc 签名保护应用完整性，但没有 Developer ID 身份签名或 Apple 公证；旧版安装包可能没有完整签名。macOS 首次打开仍可能被 Gatekeeper 拦截，请在确认安装包来源后查看「系统设置 > 隐私与安全性」中的提示，如果系统提供「仍要打开」选项可选择它；不同系统版本或管理策略的表现可能不同。
 
 ## 使用
 
@@ -25,7 +25,7 @@ Windows 和 macOS 桌面工具：定时检查远程更新，让本地 Git 主分
 - 目标本地分支需要先设置远程上游，远程认证需要预先配置好。
 - 工作区有未提交或未跟踪文件时跳过；本地有领先提交或分叉时跳过。
 - 目标分支当前检出时使用 `git pull --ff-only`；在其他分支工作时，使用 Git 快进目标分支。目标分支若被其他工作树检出，Git 会拒绝更新。
-- Windows 启动时检查 GitHub Releases 的新版本；默认自动下载，可在「设置」中关闭并通过右上角手动下载。自动安装默认关闭；开启后，安装包就绪且窗口关闭到托盘、电脑连续空闲至少 5 分钟，并且没有同步、文件操作或设置保存进行时，软件会自动安装并重启。设置和定时任务状态会保留。macOS 因尚未签名，点击右上角「下载最新版本」可打开发布页，下载并手动安装更新。
+- Windows 启动时检查 GitHub Releases 的新版本；默认自动下载，可在「设置」中关闭并通过右上角手动下载。自动安装默认关闭；开启后，安装包就绪且窗口关闭到托盘、电脑连续空闲至少 5 分钟，并且没有同步、文件操作或设置保存进行时，软件会自动安装并重启。设置和定时任务状态会保留。macOS 目前未提供自动更新，点击右上角「下载最新版本」可打开发布页，下载并手动安装更新。
 
 ## 开发与发布
 
@@ -39,6 +39,6 @@ npm start
 npm run dist
 ```
 
-`npm run dist` 构建 Windows x64 安装包，`npm run dist:mac` 在 macOS 构建两个架构的 DMG（先准备 1024px 的 `assets/icon-mac.png`）。推送 `v*` 标签会触发 GitHub Actions 测试、构建并发布 Release；版本号需要先在 `package.json` 中更新。
+`npm run dist` 构建 Windows x64 安装包，`npm run dist:mac` 在 macOS 构建两个架构的 DMG（先准备 1024px 的 `assets/icon-mac.png`）。macOS 构建采用 Ad-hoc Bundle 签名，并由 CI 检查两个 DMG 的完整性、架构、嵌套签名和启动；该签名不证明开发者身份，也不能代替 Apple 公证。推送 `v*` 标签会触发 GitHub Actions 测试、构建并发布 Release；版本号需要先在 `package.json` 中更新。
 
 本项目界面采用 Electron、React 和 Vite，并参考了 [Orca](https://github.com/stablyai/orca) 的桌面技术栈。

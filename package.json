@@ -1,7 +1,7 @@
 {
   "name": "git-branch-sync",
   "productName": "Branch Sync",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Keep a local Git branch up to date safely",
   "author": "hongmengchen",
   "license": "MIT",
@@ -68,8 +68,12 @@
         "dmg"
       ],
       "icon": "assets/icon-mac.png",
-      "identity": null,
-      "artifactName": "Branch-Sync-${version}-mac-${arch}.${ext}"
+      "identity": "-",
+      "artifactName": "Branch-Sync-${version}-mac-${arch}.${ext}",
+      "hardenedRuntime": false,
+      "preAutoEntitlements": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
     }
   },
   "overrides": {
