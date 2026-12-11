@@ -5,13 +5,14 @@ const fs = require('node:fs/promises')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { migrateSettings } = require('./settings.cjs')
+const { listChanges, readChanges } = require('./changes.cjs')
 const exec = promisify(execFile)
 let win, tray, quitting = false
 let config = { repos: [] }
 const jobs = new Map()
 let state = { history: [], update: 'idle', version: app.getVersion(), jobs: {} }
-const notify = () => { state.jobs = Object.fromEntries([...jobs].map(([key, job]) => [key, { running: job.running, busy: job.busy }])); if (win && !win.isDestroyed()) win.webContents.send('state', { ...state }) }
-const log = (repo, message) => { state.history = [{ message, repo: repo.path, time: new Date().toISOString() }, ...state.history].slice(0, 100); notify() }
+const notify = () => { state.jobs = Object.fromEntries([...jobs].map(([key, job]) => [key, { running: job.running, busy: job.busy, message: job.message }])); updateTray(); if (win && !win.isDestroyed()) win.webContents.send('state', { ...state }) }
+const log = (repo, message) => { getJob(repo).message = message; state.history = [{ message, repo: repo.path, time: new Date().toISOString() }, ...state.history].slice(0, 100); notify() }
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json')
 async function save() { await fs.mkdir(app.getPath('userData'), { recursive: true }); await fs.writeFile(settingsPath(), JSON.stringify(config, null, 2)) }
 async function git(folder, args) {
@@ -52,6 +53,8 @@ ipcMain.handle('choose', async () => {
   return { repo, branches: info.branches, config }
 })
 ipcMain.handle('inspect', async (_event, folder) => inspect(getRepo(folder).path))
+ipcMain.handle('changes', async (_event, folder) => listChanges(getRepo(folder).path))
+ipcMain.handle('change-content', async (_event, folder, file, side) => readChanges(getRepo(folder).path, file, side))
 ipcMain.handle('configure', async (_event, changes) => {
   const repo = getRepo(changes.path), job = getJob(repo)
   if (job.running || job.busy) throw new Error('请先停止此仓库的同步，等待当前检查结束。')
@@ -82,6 +85,15 @@ autoUpdater.on('update-not-available', () => { state.update = 'latest'; notify()
 autoUpdater.on('update-downloaded', info => { state.update = 'downloaded'; state.updateVersion = info.version; notify() })
 autoUpdater.on('error', () => { state.update = 'error'; state.updateMessage = '无法检查更新，请检查网络后重试。'; notify() })
 function showWindow() { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } }
+function updateTray() {
+  if (!tray) return
+  const entries = config.repos.map(repo => {
+    const job = getJob(repo)
+    const status = job.busy ? '正在检查' : job.running ? '定时同步中' : '已停止'
+    return { label: `${path.basename(repo.path)} · ${status}`, submenu: [{ label: repo.path, enabled: false }, { label: job.message || '暂无检查结果', enabled: false }, { label: '打开主窗口', click: showWindow }] }
+  })
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: '打开 Branch Sync', click: showWindow }, { type: 'separator' }, ...(entries.length ? entries : [{ label: '尚未添加仓库', enabled: false }]), { type: 'separator' }, { label: '退出', click: () => app.quit() }]))
+}
 if (!app.requestSingleInstanceLock()) { app.quit() } else {
   app.on('second-instance', showWindow)
   app.on('before-quit', () => { quitting = true })
@@ -92,7 +104,8 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     tray = new Tray(path.join(__dirname, '../assets/icon.ico'))
     tray.setToolTip('Branch Sync')
-    tray.setContextMenu(Menu.buildFromTemplate([{ label: '打开 Branch Sync', click: showWindow }, { type: 'separator' }, { label: '退出', click: () => app.quit() }]))
+    updateTray()
+    tray.on('click', () => tray.popUpContextMenu())
     tray.on('double-click', showWindow)
     await win.loadFile(path.join(__dirname, '../dist/index.html'))
     if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {})

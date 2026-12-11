@@ -1,8 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GitBranch, Plus, RefreshCw, Clock3, ShieldCheck, CircleCheck, ArrowUpRight, Square, Play, FolderGit2, AlertCircle, Download, ChevronDown } from 'lucide-react'
+import { DiffEditor, loader } from '@monaco-editor/react'
+import * as monaco from 'monaco-editor'
+import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import './style.css'
 
+self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
+loader.config({ monaco })
 const api = window.branchSync
 function App() {
   const [config, setConfig] = useState({ path: '', branch: '', minutes: 15 })
@@ -10,6 +15,11 @@ function App() {
   const [repos, setRepos] = useState([])
   const [state, setState] = useState({ history: [], message: '选择一个 Git 仓库开始。', update: 'idle' })
   const [error, setError] = useState('')
+  const [files, setFiles] = useState([])
+  const [fileError, setFileError] = useState('')
+  const [viewer, setViewer] = useState(null)
+  const fileRequest = useRef(0)
+  const listRequest = useRef(0)
   const selection = useRef(0)
   const job = state.jobs?.[config.path] || {}
   const locked = job.running || job.busy
@@ -20,6 +30,17 @@ function App() {
     api.initial().then(async data => { setRepos(data.config.repos); setState(data.state); if (data.config.repos.length) await selectRepo(data.config.repos[0]) })
     return unsubscribe
   }, [])
+  useEffect(() => {
+    setFiles([]); setViewer(null); setFileError(''); fileRequest.current++; listRequest.current++
+  }, [config.path])
+  useEffect(() => { if (config.path && !job.busy) refreshFiles() }, [config.path, job.busy])
+  async function refreshFiles() { const request = ++listRequest.current; try { const items = await api.changes(config.path); if (request === listRequest.current) { setFiles(items); setFileError('') } } catch (e) { if (request === listRequest.current) setFileError('无法读取工作区变更，请检查仓库是否可用。') } }
+  async function openFile(file, side) {
+    const request = ++fileRequest.current
+    setViewer({ file, side, loading: true })
+    try { const data = await api.changeContent(config.path, file.path, side); if (request === fileRequest.current) setViewer({ file, side, ...data }) }
+    catch (e) { if (request === fileRequest.current) setViewer({ file, side, error: e.message.replace(/^Error invoking remote method '[^']+': Error: /, '') }) }
+  }
   async function action(fn) { setError(''); try { await fn() } catch (e) { setError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } }
   async function selectRepo(repo) { const current = ++selection.current; setError(''); setConfig(repo); setBranches([]); try { const info = await api.inspect(repo.path); if (selection.current === current) setBranches(info.branches) } catch (e) { if (selection.current === current) setError('无法打开仓库：' + e.message) } }
   async function choose() { await action(async () => { const result = await api.choose(); if (result) { selection.current++; setRepos(result.config.repos); setConfig(result.repo); setBranches(result.branches) } }) }
@@ -48,10 +69,15 @@ function App() {
           <div className="actions"><button className="primary" disabled={!config.path || (job.busy && !job.running)} onClick={() => action(() => api.toggle(config.path))}>{job.running ? <Square size={15} fill="currentColor"/> : <Play size={16} fill="currentColor"/>}{job.running ? '停止定时同步' : '开始定时同步'}</button><button className="secondary" disabled={!config.path || job.busy} onClick={() => action(() => api.sync(config.path))}><RefreshCw size={16} className={job.busy ? 'spin' : ''}/>立即检查</button><span className="action-hint">{job.running ? `每 ${config.minutes} 分钟检查一次` : '开始后立即检查一次'}</span></div>
         </section>
         {error && <div className="error"><AlertCircle size={16}/>{error}</div>}
+        {config.path && <section className="changes"><div className="activity-heading"><div><h2>工作区变更</h2><p>有未提交或未跟踪的文件时，同步会跳过。</p></div><button className="secondary" onClick={refreshFiles}><RefreshCw size={14}/>刷新</button></div>
+          {fileError && <div className="error">{fileError}</div>}
+          {files.length ? <div className="file-list">{files.map(file => <div className="file-row" key={file.path}><span className="file-status">{file.status === '??' ? '新' : file.status.trim()}</span><span className="file-path" title={file.path}>{file.path}</span><div className="file-actions">{file.status !== '??' && file.status[0] !== ' ' && <button onClick={() => openFile(file, 'staged')}>已暂存</button>}{(file.status === '??' || file.status[1] !== ' ') && <button onClick={() => openFile(file, 'working')}>{file.status === '??' ? '查看' : '未暂存'}</button>}</div></div>)}</div> : <div className="empty">工作区没有变更</div>}
+        </section>}
         <section className="activity"><div className="activity-heading"><div><h2>最近活动</h2><p>同步状态和检查结果会显示在这里。</p></div><span>{history.length ? `${history.length} 条记录` : '暂无记录'}</span></div>{history.length ? <div className="timeline">{history.map((item,i) => <div className="event" key={item.time+i}><div className={'event-icon ' + (item.message.includes('失败') ? 'failed' : '')}>{item.message.includes('失败') ? <AlertCircle size={15}/> : <CircleCheck size={15}/>}</div><div><strong>{item.message}</strong><span>{new Date(item.time).toLocaleString('zh-CN', {hour12:false})}</span></div></div>)}</div> : <div className="empty"><Clock3 size={19}/><span>还没有同步记录</span></div>}</section>
         <div className="safety"><ShieldCheck size={17}/><span>只快进更新。存在本地改动或本地领先时会跳过。</span><ArrowUpRight size={15}/></div>
       </div></div>
     </main>
+    {viewer && <div className="viewer-backdrop" onClick={() => { fileRequest.current++; setViewer(null) }}><section className="viewer" role="dialog" aria-modal="true" aria-label="文件差异" onClick={e => e.stopPropagation()}><div className="viewer-header"><div><strong title={viewer.file.path}>{viewer.file.path}</strong><p>{viewer.side === 'staged' ? '已提交版本 ↔ 暂存区' : '暂存区 ↔ 工作区'} · 只读</p></div><button className="secondary" onClick={() => { fileRequest.current++; setViewer(null) }}>关闭</button></div>{viewer.loading ? <div className="viewer-message">正在读取文件…</div> : viewer.error ? <div className="viewer-message">{viewer.error}</div> : <DiffEditor original={viewer.original} modified={viewer.modified} originalModelPath={'original/' + viewer.file.path} modifiedModelPath={'modified/' + viewer.file.path} theme="vs-dark" options={{ readOnly: true, originalEditable: false, minimap: { enabled: false }, renderSideBySide: true, automaticLayout: true, scrollBeyondLastLine: false }} />}</section></div>}
   </div>
 }
 
