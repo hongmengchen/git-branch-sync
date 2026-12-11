@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Tray, Menu, shell, nativeImage } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Tray, Menu, shell, nativeImage, powerMonitor } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const path = require('node:path')
 const { execFile } = require('node:child_process')
@@ -9,17 +9,19 @@ const { trayEntries } = require('./tray-status.cjs')
 const { createScheduler } = require('./scheduler.cjs')
 const { syncBranch } = require('./sync.cjs')
 const { listBranches } = require('./branches.cjs')
+const { canAutoInstall } = require('./update-policy.cjs')
 if (process.platform === 'darwin') process.env.PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', process.env.PATH || ''].join(path.delimiter)
 const exec = promisify(execFile)
 let win, tray, quitting = false
-let config = { repos: [] }
+let config = { repos: [], updates: { autoDownload: true, autoInstall: false } }
 const jobs = new Map()
 let state = { history: [], update: 'idle', version: app.getVersion(), jobs: {} }
 const notify = () => { state.jobs = Object.fromEntries([...jobs].map(([key, job]) => [key, { running: job.running, busy: job.busy, message: job.message }])); updateTray(); if (win && !win.isDestroyed()) win.webContents.send('state', { ...state }) }
 const log = (repo, message) => { getJob(repo).message = message; state.history = [{ message, repo: repo.path, time: new Date().toISOString() }, ...state.history].slice(0, 100); notify() }
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json')
 let settingsStore
-function save() { return settingsStore.save(config) }
+let settingsWriting = 0, updatingSettings = false, downloadInProgress = false
+async function save() { settingsWriting++; try { return await settingsStore.save(config) } finally { settingsWriting-- } }
 async function git(folder, args) {
   const { stdout } = await exec('git', ['-C', folder, ...args], { timeout: 20000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' } })
   return stdout.trim()
@@ -36,7 +38,7 @@ function getRepo(folder) { const repo = config.repos.find(r => r.path === folder
 function getJob(repo) { return scheduler.jobFor(repo) }
 async function sync(repo) {
   const job = getJob(repo)
-  if (job.busy) return
+  if (job.busy || quitting) return
   job.busy = true; job.syncing = true; notify()
   try {
     let message
@@ -50,7 +52,7 @@ async function sync(repo) {
   finally { job.busy = false; job.syncing = false; notify() }
 }
 const scheduler = createScheduler({ jobs, save, sync, log, notify })
-ipcMain.handle('initial', async () => ({ config, state }))
+ipcMain.handle('initial', async () => ({ config, state, platform: process.platform }))
 ipcMain.handle('choose', async () => {
   const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: '选择 Git 仓库' })
   if (result.canceled) return null
@@ -116,14 +118,30 @@ ipcMain.handle('toggle', async (_event, folder) => {
   await scheduler.toggle(getRepo(folder))
 })
 ipcMain.handle('sync', async (_event, folder) => { const repo = getRepo(folder); if (getJob(repo).busy) throw new Error('正在检查，请稍候。'); sync(repo) })
-ipcMain.handle('check-update', async () => { if (!app.isPackaged) { state.update = 'dev'; notify(); return } if (process.platform === 'darwin') { await shell.openExternal('https://github.com/hongmengchen/git-branch-sync/releases/latest'); return } try { await autoUpdater.checkForUpdates() } catch (e) { state.update = 'error'; state.updateMessage = '无法检查更新，请检查网络后重试。'; notify() } })
-ipcMain.handle('install-update', () => { if (state.update === 'downloaded') { quitting = true; autoUpdater.quitAndInstall() } })
-autoUpdater.autoDownload = true
+ipcMain.handle('update-settings', async (_event, updates) => {
+  if (updatingSettings) throw new Error('正在保存设置，请稍候。')
+  if (typeof updates?.autoDownload !== 'boolean' || typeof updates?.autoInstall !== 'boolean') throw new Error('更新设置无效。')
+  updatingSettings = true
+  const previous = config.updates
+  config.updates = { autoDownload: updates.autoDownload, autoInstall: updates.autoInstall }
+  try { await save() } catch (error) { config.updates = previous; throw new Error('无法保存设置：' + error.message) } finally { updatingSettings = false }
+  if (config.updates.autoDownload && state.update === 'available') downloadUpdate()
+  return config.updates
+})
+async function downloadUpdate() {
+  if (downloadInProgress || state.update !== 'available') return
+  downloadInProgress = true; state.update = 'downloading'; notify()
+  try { await autoUpdater.downloadUpdate() } catch { state.update = 'error'; state.updateMessage = '下载更新失败，请检查网络后重试。'; notify() } finally { downloadInProgress = false }
+}
+ipcMain.handle('check-update', async () => { if (!app.isPackaged) { state.update = 'dev'; notify(); return } if (process.platform === 'darwin') { await shell.openExternal('https://github.com/hongmengchen/git-branch-sync/releases/latest'); return } if (state.update === 'available') return downloadUpdate(); try { await autoUpdater.checkForUpdates() } catch (e) { state.update = 'error'; state.updateMessage = '无法检查更新，请检查网络后重试。'; notify() } })
+ipcMain.handle('install-update', () => { if (state.update === 'downloaded') { if (settingsWriting || [...jobs.values()].some(job => job.busy || job.pending)) throw new Error('请等待同步或文件操作完成后再安装更新。'); quitting = true; autoUpdater.quitAndInstall(false, true) } })
+autoUpdater.autoDownload = false
+autoUpdater.autoInstallOnAppQuit = false
 autoUpdater.on('checking-for-update', () => { state.update = 'checking'; notify() })
-autoUpdater.on('update-available', info => { state.update = 'downloading'; state.updateVersion = info.version; notify() })
+autoUpdater.on('update-available', info => { state.update = 'available'; state.updateVersion = info.version; notify(); if (config.updates.autoDownload) downloadUpdate() })
 autoUpdater.on('update-not-available', () => { state.update = 'latest'; notify() })
 autoUpdater.on('update-downloaded', info => { state.update = 'downloaded'; state.updateVersion = info.version; notify() })
-autoUpdater.on('error', () => { state.update = 'error'; state.updateMessage = '无法检查更新，请检查网络后重试。'; notify() })
+autoUpdater.on('error', () => { quitting = false; state.update = 'error'; state.updateMessage = '更新失败，请检查网络后重试。'; notify() })
 function showWindow() { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } }
 function updateTray() {
   if (!tray) return
@@ -148,7 +166,15 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
     tray.on('double-click', showWindow)
     await win.loadFile(path.join(__dirname, '../dist/index.html'))
     scheduler.restore(config.repos)
+    setInterval(() => {
+      if (canAutoInstall({ platform: process.platform, packaged: app.isPackaged, downloaded: state.update === 'downloaded', enabled: config.updates.autoInstall, windowVisible: win && !win.isDestroyed() && win.isVisible(), idleSeconds: powerMonitor.getSystemIdleTime(), jobs: jobs.values(), settingsWriting, quitting })) {
+        quitting = true; autoUpdater.quitAndInstall(true, true)
+      }
+    }, 30000).unref()
     if (app.isPackaged && process.platform === 'darwin') { state.update = 'manual'; notify() }
-    else if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {})
+    else if (app.isPackaged) {
+      autoUpdater.checkForUpdates().catch(() => {})
+      setInterval(() => { if (!quitting && ['idle', 'latest', 'error'].includes(state.update)) autoUpdater.checkForUpdates().catch(() => {}) }, 4 * 60 * 60 * 1000).unref()
+    }
   })
 }

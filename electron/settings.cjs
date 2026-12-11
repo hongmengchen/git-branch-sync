@@ -1,8 +1,8 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 function migrateSettings(settings) {
-  if (Array.isArray(settings.repos)) return { repos: settings.repos }
-  return { repos: settings.path && settings.branch ? [{ path: settings.path, branch: settings.branch, minutes: settings.minutes || 15 }] : [] }
+  const repos = Array.isArray(settings.repos) ? settings.repos : settings.path && settings.branch ? [{ path: settings.path, branch: settings.branch, minutes: settings.minutes || 15 }] : []
+  return { repos, updates: { autoDownload: settings.updates?.autoDownload !== false, autoInstall: settings.updates?.autoInstall === true } }
 }
 function createSettingsStore(file) {
   let queue = Promise.resolve()

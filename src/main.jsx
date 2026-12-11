@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { GitBranch, Plus, RefreshCw, Clock3, CircleCheck, Square, Play, FolderGit2, AlertCircle, Download, ChevronDown, ArrowUp, ArrowDown, Search, Cloud, HardDrive } from 'lucide-react'
+import { GitBranch, Plus, RefreshCw, Clock3, CircleCheck, Square, Play, FolderGit2, AlertCircle, Download, ChevronDown, ArrowUp, ArrowDown, Search, Cloud, HardDrive, Settings } from 'lucide-react'
 import { DiffEditor, loader } from '@monaco-editor/react'
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
@@ -60,6 +60,10 @@ function App() {
   const [viewer, setViewer] = useState(null)
   const [viewerMode, setViewerMode] = useState('preview')
   const [page, setPage] = useState('sync')
+  const [updateSettings, setUpdateSettings] = useState({ autoDownload: true, autoInstall: false })
+  const [settingsBusy, setSettingsBusy] = useState(false)
+  const [settingsError, setSettingsError] = useState('')
+  const [platform, setPlatform] = useState('')
   const [branchData, setBranchData] = useState(null)
   const [branchError, setBranchError] = useState('')
   const [branchLoading, setBranchLoading] = useState(false)
@@ -75,7 +79,7 @@ function App() {
   const runningCount = Object.values(state.jobs || {}).filter(item => item.running).length
   useEffect(() => {
     const unsubscribe = api.onState(setState)
-    api.initial().then(async data => { setRepos(data.config.repos); setState(data.state); if (data.config.repos.length) await selectRepo(data.config.repos[0]) })
+    api.initial().then(async data => { setRepos(data.config.repos); setUpdateSettings(data.config.updates); setPlatform(data.platform); setState(data.state); if (data.config.repos.length) await selectRepo(data.config.repos[0]) })
     return unsubscribe
   }, [])
   useEffect(() => {
@@ -123,30 +127,32 @@ function App() {
     } catch (e) { if (selection.current === current) { await refreshFiles(); setFileError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } }
   }
   async function action(fn) { setError(''); try { await fn() } catch (e) { setError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } }
-  async function selectRepo(repo) { const current = ++selection.current; setError(''); setConfig(repo); setBranches([]); try { const info = await api.inspect(repo.path); if (selection.current === current) setBranches(info.branches) } catch (e) { if (selection.current === current) setError('无法打开仓库：' + e.message) } }
-  async function choose() { await action(async () => { const result = await api.choose(); if (result) { selection.current++; setRepos(result.config.repos); setConfig(result.repo); setBranches(result.branches) } }) }
+  async function selectRepo(repo) { const current = ++selection.current; setPage('sync'); setError(''); setConfig(repo); setBranches([]); try { const info = await api.inspect(repo.path); if (selection.current === current) setBranches(info.branches) } catch (e) { if (selection.current === current) setError('无法打开仓库：' + e.message) } }
+  async function choose() { await action(async () => { const result = await api.choose(); if (result) { selection.current++; setPage('sync'); setRepos(result.config.repos); setConfig(result.repo); setBranches(result.branches) } }) }
   async function remove() { await action(async () => { const result = await api.remove(config.path); setRepos(result.repos); if (result.repos.length) await selectRepo(result.repos[0]); else { selection.current++; setConfig({ path: '', branch: '', minutes: 15 }); setBranches([]) } }) }
   async function save(next) { const current = selection.current; await action(async () => { const saved = await api.configure(next); if (selection.current === current) setConfig(saved); setRepos(items => items.map(item => item.path === saved.path ? saved : item)) }) }
+  async function saveUpdateSettings(next) { setSettingsBusy(true); setSettingsError(''); try { setUpdateSettings(await api.updateSettings(next)) } catch (e) { setSettingsError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } finally { setSettingsBusy(false) } }
   const selectableFiles = files.filter(canSelectFile)
   const visibleBranches = (branchData?.branches || []).filter(b => (branchFilter === 'all' || b.type === branchFilter) && b.name.toLocaleLowerCase().includes(branchSearch.trim().toLocaleLowerCase()))
   const name = config.path ? config.path.split(/[\\/]/).filter(Boolean).pop() : ''
-  const updateText = { idle: `版本 ${state.version || ''}`, checking: '正在检查更新…', latest: '已是最新版本', downloading: `正在下载 ${state.updateVersion || '新版本'}…`, downloaded: `版本 ${state.updateVersion} 已就绪`, error: '检查更新失败', dev: '开发模式', manual: '下载最新版本' }[state.update]
+  const updateText = { idle: `版本 ${state.version || ''}`, checking: '正在检查更新…', latest: '已是最新版本', available: `下载 ${state.updateVersion || '新版本'}`, downloading: `正在下载 ${state.updateVersion || '新版本'}…`, downloaded: `版本 ${state.updateVersion} 已就绪`, error: '检查更新失败', dev: '开发模式', manual: '下载最新版本' }[state.update]
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><GitBranch size={20}/></div><span>Branch Sync<small>你的分支同步助手</small></span></div>
       <div className="nav-title"><span>仓库</span><span>{repos.length}</span></div>
       <nav className="repo-nav" aria-label="仓库列表">
-        {repos.map(repo => <button key={repo.path} className={'repo-tab' + (repo.path === config.path ? ' selected' : '')} aria-current={repo.path === config.path ? 'page' : undefined} title={repo.path} onClick={() => selectRepo(repo)}><FolderGit2 size={16}/><span>{repo.path.split(/[\\/]/).filter(Boolean).pop()}</span><i className={state.jobs?.[repo.path]?.running ? 'dot active' : 'dot'} aria-label={state.jobs?.[repo.path]?.running ? '运行中' : '未启动'}/></button>)}
+        {repos.map(repo => <button key={repo.path} className={'repo-tab' + (repo.path === config.path && page !== 'settings' ? ' selected' : '')} aria-current={repo.path === config.path && page !== 'settings' ? 'page' : undefined} title={repo.path} onClick={() => selectRepo(repo)}><FolderGit2 size={16}/><span>{repo.path.split(/[\\/]/).filter(Boolean).pop()}</span><i className={state.jobs?.[repo.path]?.running ? 'dot active' : 'dot'} aria-label={state.jobs?.[repo.path]?.running ? '运行中' : '未启动'}/></button>)}
         {!repos.length && <div className="nav-empty">还没有添加仓库</div>}
       </nav>
       <button className="add-repo" onClick={choose}><Plus size={16}/>添加仓库</button>
+      <button className={'settings-nav' + (page === 'settings' ? ' selected' : '')} aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')}><Settings size={16}/>设置</button>
       <div className="sidebar-bottom"><div className="side-status"><span className={runningCount ? 'dot active' : 'dot'}/>{runningCount ? `${runningCount} 个仓库同步中` : '定时同步已停止'}</div><div className="side-caption">关闭窗口后继续在托盘运行</div></div>
     </aside>
     <main>
-      <header><div className="breadcrumb">仓库同步 {name && <><span>/</span><strong title={config.path}>{name}</strong></>}</div><button className="update" onClick={() => action(() => state.update === 'downloaded' ? api.installUpdate() : api.checkUpdate())} title={state.updateMessage || ''}>{state.update === 'downloaded' ? <Download size={15}/> : <RefreshCw size={14}/>} {state.update === 'downloaded' ? '重启并安装更新' : updateText}</button></header>
-      <nav className="page-nav" aria-label="仓库页面"><button aria-current={page === 'sync' ? 'page' : undefined} onClick={() => setPage('sync')}>同步概览</button><button aria-current={page === 'branches' ? 'page' : undefined} disabled={!config.path} onClick={() => setPage('branches')}>分支</button></nav>
+      <header><div className="breadcrumb">{page === 'settings' ? '设置' : <>仓库同步 {name && <><span>/</span><strong title={config.path}>{name}</strong></>}</>}</div><button className="update" disabled={state.update === 'checking' || state.update === 'downloading'} onClick={() => action(() => state.update === 'downloaded' ? api.installUpdate() : api.checkUpdate())} title={state.updateMessage || ''}>{state.update === 'downloaded' || state.update === 'available' ? <Download size={15}/> : <RefreshCw size={14}/>} {state.update === 'downloaded' ? '重启并安装更新' : updateText}</button></header>
+      {page !== 'settings' && <nav className="page-nav" aria-label="仓库页面"><button aria-current={page === 'sync' ? 'page' : undefined} onClick={() => setPage('sync')}>同步概览</button><button aria-current={page === 'branches' ? 'page' : undefined} disabled={!config.path} onClick={() => setPage('branches')}>分支</button></nav>}
       <div className="content-scroll"><div className="content">
-        {page === 'sync' || !config.path ? <>
+        {page === 'settings' ? <section className="settings-page"><div className="settings-title"><h2>设置</h2><p>管理应用的更新方式</p></div><section className="panel update-settings"><h2>软件更新</h2><p>当前版本 {state.version}</p>{platform === 'darwin' && <div className="settings-notice">macOS 版本目前需要手动下载和安装更新，这些选项仅适用于 Windows。</div>}<div className="setting-row"><div><strong>自动下载最新安装包</strong><p>发现新版本时自动下载；关闭后可在右上角手动下载。</p></div><button className="switch" role="switch" aria-label="自动下载最新安装包" aria-checked={updateSettings.autoDownload} disabled={settingsBusy || platform !== 'win32'} onClick={() => saveUpdateSettings({ ...updateSettings, autoDownload: !updateSettings.autoDownload })}><span/></button></div><div className="setting-row"><div><strong>空闲时自动安装最新安装包</strong><p>安装包下载完成后，窗口关闭到托盘、电脑空闲 5 分钟且没有正在进行的操作时，自动安装并重启。</p></div><button className="switch" role="switch" aria-label="空闲时自动安装最新安装包" aria-checked={updateSettings.autoInstall} disabled={settingsBusy || platform !== 'win32'} onClick={() => saveUpdateSettings({ ...updateSettings, autoInstall: !updateSettings.autoInstall })}><span/></button></div>{(settingsError || error) && <div className="error" role="alert">{settingsError || error}</div>}</section></section> : page === 'sync' || !config.path ? <>
         <section className="panel repository"><div className="section-top"><h2>同步设置</h2><span className={'pill ' + (job.running ? 'on' : '')}><span className="dot"/>{job.running ? '运行中' : '未启动'}</span></div>
           <label>当前仓库</label><div className="repo-select"><div className="folder-icon"><FolderGit2 size={21}/></div><div className="repo-text"><strong>{name || '添加一个本地仓库'}</strong><span title={config.path}>{config.path || '从左侧添加 Git 仓库'}</span></div>{config.path && <button className="secondary" disabled={locked} onClick={remove}>移除</button>}</div>
           <div className="fields"><div><label htmlFor="branch">目标分支</label><div className="select-wrap"><GitBranch size={16}/><select id="branch" disabled={!config.path || locked} value={config.branch} onChange={e => save({...config, branch:e.target.value})}>{branches.length === 0 && <option value="">选择仓库后显示</option>}{branches.map(b => <option key={b} value={b}>{b}</option>)}</select><ChevronDown size={15}/></div></div><div><label htmlFor="interval">检查间隔</label><div className="select-wrap"><Clock3 size={16}/><select id="interval" disabled={!config.path || locked} value={config.minutes} onChange={e => save({...config, minutes:Number(e.target.value)})}>{[1,5,15,30,60,120,360,720,1440].map(n => <option value={n} key={n}>{n < 60 ? `${n} 分钟` : `${n/60} 小时`}</option>)}</select><ChevronDown size={15}/></div></div></div>

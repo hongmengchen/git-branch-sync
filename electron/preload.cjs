@@ -7,5 +7,6 @@ contextBridge.exposeInMainWorld('branchSync', {
   changeAction: (path, file, action) => ipcRenderer.invoke('change-action', path, file, action),
   trashBatch: (path, files) => ipcRenderer.invoke('trash-batch', path, files),
   checkUpdate: () => ipcRenderer.invoke('check-update'), installUpdate: () => ipcRenderer.invoke('install-update'),
+  updateSettings: updates => ipcRenderer.invoke('update-settings', updates),
   onState: callback => { const listener = (_event, state) => callback(state); ipcRenderer.on('state', listener); return () => ipcRenderer.removeListener('state', listener) }
 })
