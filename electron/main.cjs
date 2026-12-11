@@ -106,7 +106,7 @@ ipcMain.handle('cleanup-toggle', async (_event, folder, enabled) => {
 ipcMain.handle('cleanup-refresh', async (_event, folder) => { const repo = getRepo(folder); if (!repo.cleanupEnabled) throw new Error('请先开启清理候选检查。'); await refreshCleanup(repo) })
 ipcMain.handle('cleanup-confirm', async (_event, folder, ids) => {
   const repo = getRepo(folder), job = getJob(repo)
-  if (!repo.cleanupEnabled || job.busy || job.pending || !Array.isArray(ids) || !ids.length || ids.length > 100 || new Set(ids).size !== ids.length) throw new Error('选择无效或仓库正在处理任务。')
+  if (!repo.cleanupEnabled || job.busy || job.pending || !Array.isArray(ids) || !ids.length || ids.length > (job.cleanup?.candidates?.length || 0) || new Set(ids).size !== ids.length) throw new Error('选择无效或仓库正在处理任务。')
   const candidates = ids.map(id => job.cleanup?.candidates?.find(item => item.id === id))
   if (candidates.some(item => !item)) throw new Error('候选列表已变化，请刷新后重新选择。')
   job.busy = true; notify()
