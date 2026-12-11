@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { GitBranch, FolderOpen, RefreshCw, Clock3, ShieldCheck, CircleCheck, ArrowUpRight, Square, Play, FolderGit2, AlertCircle, Download, ChevronDown } from 'lucide-react'
+import { GitBranch, Plus, RefreshCw, Clock3, ShieldCheck, CircleCheck, ArrowUpRight, Square, Play, FolderGit2, AlertCircle, Download, ChevronDown } from 'lucide-react'
 import './style.css'
 
 const api = window.branchSync
@@ -10,6 +10,7 @@ function App() {
   const [repos, setRepos] = useState([])
   const [state, setState] = useState({ history: [], message: '选择一个 Git 仓库开始。', update: 'idle' })
   const [error, setError] = useState('')
+  const selection = useRef(0)
   const job = state.jobs?.[config.path] || {}
   const locked = job.running || job.busy
   const history = state.history.filter(item => item.repo === config.path)
@@ -20,31 +21,36 @@ function App() {
     return unsubscribe
   }, [])
   async function action(fn) { setError(''); try { await fn() } catch (e) { setError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } }
-  async function selectRepo(repo) { setConfig(repo); setBranches([]); try { const info = await api.inspect(repo.path); setBranches(info.branches) } catch (e) { setError('无法打开仓库：' + e.message) } }
-  async function choose() { await action(async () => { const result = await api.choose(); if (result) { setRepos(result.config.repos); setConfig(result.repo); setBranches(result.branches) } }) }
-  async function remove() { await action(async () => { const result = await api.remove(config.path); setRepos(result.repos); if (result.repos.length) await selectRepo(result.repos[0]); else { setConfig({ path: '', branch: '', minutes: 15 }); setBranches([]) } }) }
-  async function save(next) { await action(async () => { const saved = await api.configure(next); setConfig(saved); setRepos(items => items.map(item => item.path === saved.path ? saved : item)) }) }
+  async function selectRepo(repo) { const current = ++selection.current; setError(''); setConfig(repo); setBranches([]); try { const info = await api.inspect(repo.path); if (selection.current === current) setBranches(info.branches) } catch (e) { if (selection.current === current) setError('无法打开仓库：' + e.message) } }
+  async function choose() { await action(async () => { const result = await api.choose(); if (result) { selection.current++; setRepos(result.config.repos); setConfig(result.repo); setBranches(result.branches) } }) }
+  async function remove() { await action(async () => { const result = await api.remove(config.path); setRepos(result.repos); if (result.repos.length) await selectRepo(result.repos[0]); else { selection.current++; setConfig({ path: '', branch: '', minutes: 15 }); setBranches([]) } }) }
+  async function save(next) { const current = selection.current; await action(async () => { const saved = await api.configure(next); if (selection.current === current) setConfig(saved); setRepos(items => items.map(item => item.path === saved.path ? saved : item)) }) }
   const name = config.path ? config.path.split(/[\\/]/).filter(Boolean).pop() : ''
   const updateText = { idle: `版本 ${state.version || ''}`, checking: '正在检查更新…', latest: '已是最新版本', downloading: `正在下载 ${state.updateVersion || '新版本'}…`, downloaded: `版本 ${state.updateVersion} 已就绪`, error: '检查更新失败', dev: '开发模式' }[state.update]
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><GitBranch size={20}/></div><span>Branch Sync<small>你的分支同步助手</small></span></div>
-      <div className="nav-title">工作区</div><div className="nav-active"><FolderGit2 size={17}/> 仓库同步</div>
+      <div className="nav-title"><span>仓库</span><span>{repos.length}</span></div>
+      <nav className="repo-nav" aria-label="仓库列表">
+        {repos.map(repo => <button key={repo.path} className={'repo-tab' + (repo.path === config.path ? ' selected' : '')} aria-current={repo.path === config.path ? 'page' : undefined} title={repo.path} onClick={() => selectRepo(repo)}><FolderGit2 size={16}/><span>{repo.path.split(/[\\/]/).filter(Boolean).pop()}</span><i className={state.jobs?.[repo.path]?.running ? 'dot active' : 'dot'} aria-label={state.jobs?.[repo.path]?.running ? '运行中' : '未启动'}/></button>)}
+        {!repos.length && <div className="nav-empty">还没有添加仓库</div>}
+      </nav>
+      <button className="add-repo" onClick={choose}><Plus size={16}/>添加仓库</button>
       <div className="sidebar-bottom"><div className="side-status"><span className={runningCount ? 'dot active' : 'dot'}/>{runningCount ? `${runningCount} 个仓库同步中` : '定时同步已停止'}</div><div className="side-caption">关闭窗口后继续在托盘运行</div></div>
     </aside>
     <main>
-      <header><div className="breadcrumb">工作区 <span>/</span> 仓库同步</div><button className="update" onClick={() => action(() => state.update === 'downloaded' ? api.installUpdate() : api.checkUpdate())} title={state.updateMessage || ''}>{state.update === 'downloaded' ? <Download size={15}/> : <RefreshCw size={14}/>} {state.update === 'downloaded' ? '重启并安装更新' : updateText}</button></header>
-      <div className="content">
+      <header><div className="breadcrumb">仓库同步 {name && <><span>/</span><strong title={config.path}>{name}</strong></>}</div><button className="update" onClick={() => action(() => state.update === 'downloaded' ? api.installUpdate() : api.checkUpdate())} title={state.updateMessage || ''}>{state.update === 'downloaded' ? <Download size={15}/> : <RefreshCw size={14}/>} {state.update === 'downloaded' ? '重启并安装更新' : updateText}</button></header>
+      <div className="content-scroll"><div className="content">
         <div className="heading"><div><div className="eyebrow">BRANCH SYNC</div><h1>让主分支保持最新</h1><p>专注当前工作，分支更新交给它。</p></div><div className="mark"><GitBranch size={36} strokeWidth={1.45}/><span className="mark-dot"/></div></div>
         <section className="panel repository"><div className="section-top"><div><h2>同步设置</h2><p>选择仓库和需要保持更新的分支。</p></div><span className={'pill ' + (job.running ? 'on' : '')}><span className="dot"/>{job.running ? '运行中' : '未启动'}</span></div>
-          <label htmlFor="repository">仓库列表</label><div className="repo-list"><select id="repository" value={config.path} onChange={e => selectRepo(repos.find(r => r.path === e.target.value))}>{!repos.length && <option value="">还没有仓库</option>}{repos.map(repo => <option key={repo.path} value={repo.path}>{repo.path}</option>)}</select><button className="secondary" onClick={choose}><FolderOpen size={16}/> 添加仓库</button><button className="secondary" disabled={!config.path || locked} onClick={remove}>移除</button></div><label>当前仓库</label><div className="repo-select"><div className="folder-icon"><FolderGit2 size={21}/></div><div className="repo-text"><strong>{name || '选择一个本地仓库'}</strong><span title={config.path}>{config.path || '支持包含 Git 仓库的文件夹'}</span></div></div>
+          <label>当前仓库</label><div className="repo-select"><div className="folder-icon"><FolderGit2 size={21}/></div><div className="repo-text"><strong>{name || '添加一个本地仓库'}</strong><span title={config.path}>{config.path || '从左侧添加 Git 仓库'}</span></div>{config.path && <button className="secondary" disabled={locked} onClick={remove}>移除</button>}</div>
           <div className="fields"><div><label htmlFor="branch">目标分支</label><div className="select-wrap"><GitBranch size={16}/><select id="branch" disabled={!config.path || locked} value={config.branch} onChange={e => save({...config, branch:e.target.value})}>{branches.length === 0 && <option value="">选择仓库后显示</option>}{branches.map(b => <option key={b} value={b}>{b}</option>)}</select><ChevronDown size={15}/></div></div><div><label htmlFor="interval">检查间隔</label><div className="select-wrap"><Clock3 size={16}/><select id="interval" disabled={!config.path || locked} value={config.minutes} onChange={e => save({...config, minutes:Number(e.target.value)})}>{[1,5,15,30,60,120,360,720,1440].map(n => <option value={n} key={n}>{n < 60 ? `${n} 分钟` : `${n/60} 小时`}</option>)}</select><ChevronDown size={15}/></div></div></div>
           <div className="actions"><button className="primary" disabled={!config.path || (job.busy && !job.running)} onClick={() => action(() => api.toggle(config.path))}>{job.running ? <Square size={15} fill="currentColor"/> : <Play size={16} fill="currentColor"/>}{job.running ? '停止定时同步' : '开始定时同步'}</button><button className="secondary" disabled={!config.path || job.busy} onClick={() => action(() => api.sync(config.path))}><RefreshCw size={16} className={job.busy ? 'spin' : ''}/>立即检查</button><span className="action-hint">{job.running ? `每 ${config.minutes} 分钟检查一次` : '开始后立即检查一次'}</span></div>
         </section>
         {error && <div className="error"><AlertCircle size={16}/>{error}</div>}
         <section className="activity"><div className="activity-heading"><div><h2>最近活动</h2><p>同步状态和检查结果会显示在这里。</p></div><span>{history.length ? `${history.length} 条记录` : '暂无记录'}</span></div>{history.length ? <div className="timeline">{history.map((item,i) => <div className="event" key={item.time+i}><div className={'event-icon ' + (item.message.includes('失败') ? 'failed' : '')}>{item.message.includes('失败') ? <AlertCircle size={15}/> : <CircleCheck size={15}/>}</div><div><strong>{item.message}</strong><span>{new Date(item.time).toLocaleString('zh-CN', {hour12:false})}</span></div></div>)}</div> : <div className="empty"><Clock3 size={19}/><span>还没有同步记录</span></div>}</section>
         <div className="safety"><ShieldCheck size={17}/><span>只快进更新。存在本地改动或本地领先时会跳过。</span><ArrowUpRight size={15}/></div>
-      </div>
+      </div></div>
     </main>
   </div>
 }
