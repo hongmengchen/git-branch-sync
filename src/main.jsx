@@ -41,6 +41,14 @@ function App() {
     try { const data = await api.changeContent(config.path, file.path, side); if (request === fileRequest.current) setViewer({ file, side, ...data }) }
     catch (e) { if (request === fileRequest.current) setViewer({ file, side, error: e.message.replace(/^Error invoking remote method '[^']+': Error: /, '') }) }
   }
+  async function changeAction(file, kind) {
+    const current = selection.current, folder = config.path
+    try {
+      setFileError('')
+      const changed = await api.changeAction(folder, file.path, kind)
+      if (changed && selection.current === current) { fileRequest.current++; setViewer(null); await refreshFiles() }
+    } catch (e) { if (selection.current === current) { setFileError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')); await refreshFiles().then(() => setFileError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, ''))) } }
+  }
   async function action(fn) { setError(''); try { await fn() } catch (e) { setError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } }
   async function selectRepo(repo) { const current = ++selection.current; setError(''); setConfig(repo); setBranches([]); try { const info = await api.inspect(repo.path); if (selection.current === current) setBranches(info.branches) } catch (e) { if (selection.current === current) setError('无法打开仓库：' + e.message) } }
   async function choose() { await action(async () => { const result = await api.choose(); if (result) { selection.current++; setRepos(result.config.repos); setConfig(result.repo); setBranches(result.branches) } }) }
@@ -70,7 +78,7 @@ function App() {
         {error && <div className="error"><AlertCircle size={16}/>{error}</div>}
         {config.path && <section className="changes"><div className="activity-heading"><div><h2>工作区变更</h2><p>有未提交或未跟踪的文件时，同步会跳过。</p></div><button className="secondary" onClick={refreshFiles}><RefreshCw size={14}/>刷新</button></div>
           {fileError && <div className="error">{fileError}</div>}
-          {files.length ? <div className="file-list">{files.map(file => <div className="file-row" key={file.path}><span className="file-status">{file.status === '??' ? '新' : file.status.trim()}</span><span className="file-path" title={file.path}>{file.path}</span><div className="file-actions">{file.status !== '??' && file.status[0] !== ' ' && <button onClick={() => openFile(file, 'staged')}>已暂存</button>}{(file.status === '??' || file.status[1] !== ' ') && <button onClick={() => openFile(file, 'working')}>{file.status === '??' ? '查看' : '未暂存'}</button>}</div></div>)}</div> : <div className="empty">工作区没有变更</div>}
+          {files.length ? <div className="file-list">{files.map(file => { const supported = !/[RCU]/.test(file.status) && !['AA', 'DD'].includes(file.status); return <div className="file-row" key={file.path}><span className="file-status">{file.status === '??' ? '新' : file.status.trim()}</span><span className="file-path" title={file.path}>{file.path}</span><div className="file-actions">{file.status !== '??' && file.status[0] !== ' ' && <><button onClick={() => openFile(file, 'staged')}>已暂存</button>{supported && <button disabled={job.busy} onClick={() => changeAction(file, 'unstage')}>取消暂存</button>}</>}{(file.status === '??' || file.status[1] !== ' ') && <><button onClick={() => openFile(file, 'working')}>{file.status === '??' ? '查看' : '未暂存'}</button>{supported && <button className="danger-action" disabled={job.busy} onClick={() => changeAction(file, file.status === '??' ? 'trash' : 'discard')}>{file.status === '??' ? '移入回收站' : '丢弃改动'}</button>}</>}</div></div> })}</div> : <div className="empty">工作区没有变更</div>}
         </section>}
         <section className="activity"><div className="activity-heading"><h2>最近活动</h2><span>{history.length ? `${history.length} 条记录` : '暂无记录'}</span></div>{history.length ? <div className="timeline">{history.map((item,i) => <div className="event" key={item.time+i}><div className={'event-icon ' + (item.message.includes('失败') ? 'failed' : '')}>{item.message.includes('失败') ? <AlertCircle size={15}/> : <CircleCheck size={15}/>}</div><div><strong>{item.message}</strong><span>{new Date(item.time).toLocaleString('zh-CN', {hour12:false})}</span></div></div>)}</div> : <div className="empty"><span>还没有同步记录</span></div>}</section>
       </div></div>

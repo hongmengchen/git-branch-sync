@@ -1,5 +1,7 @@
 const fs = require('node:fs/promises')
+const { createReadStream } = require('node:fs')
 const path = require('node:path')
+const { createHash } = require('node:crypto')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const exec = promisify(execFile)
@@ -42,4 +44,38 @@ async function readChanges(repo, file, side) {
   } catch (error) { if (error.code !== 'ENOENT') throw error }
   return { original: index, modified }
 }
-module.exports = { listChanges, readChanges }
+async function prepareChange(repo, file, action) {
+  if (typeof file !== 'string' || !file || path.isAbsolute(file) || file.split(/[\\/]/).some(part => part === '..' || part === '.')) throw new Error('无效的文件路径。')
+  const item = (await listChanges(repo)).find(entry => entry.path === file)
+  if (!item) throw new Error('文件状态已变化，请刷新列表。')
+  if (/[RCU]/.test(item.status) || ['AA', 'DD'].includes(item.status)) throw new Error('重命名或冲突文件暂不支持此操作，请使用 Git 处理。')
+  if (action === 'trash' ? item.status !== '??' : action === 'discard' ? item.status === '??' || item.status[1] === ' ' : action === 'unstage' ? item.status === '??' || item.status[0] === ' ' : true) throw new Error('文件状态已变化，请刷新列表。')
+  const root = await fs.realpath(repo), full = path.resolve(root, file)
+  let parentPath = path.dirname(full), parent
+  while (!parent) {
+    try { parent = await fs.realpath(parentPath) } catch (error) {
+      if (error.code !== 'ENOENT' || parentPath === root || path.dirname(parentPath) === parentPath) throw error
+      parentPath = path.dirname(parentPath)
+    }
+  }
+  const relative = path.relative(root, parent)
+  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw new Error('无法操作仓库外的文件。')
+  const index = await git(repo, ['--literal-pathspecs', 'ls-files', '--stage', '-z', '--', file])
+  if (index.toString().startsWith('160000 ')) throw new Error('暂不支持操作子模块。')
+  const head = await git(repo, ['rev-parse', '--verify', 'HEAD']).catch(() => Buffer.from('unborn'))
+  const hash = createHash('sha256').update(item.status).update(index).update(head)
+  try {
+    const stat = await fs.lstat(full)
+    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('只支持操作普通文件，暂不支持目录或链接。')
+    hash.update(String(stat.size)).update(String(stat.mtimeMs))
+    for await (const chunk of createReadStream(full)) hash.update(chunk)
+  } catch (error) { if (error.code !== 'ENOENT' || action === 'trash') throw error; hash.update('missing') }
+  return { full, fingerprint: hash.digest('hex') }
+}
+async function applyChange(repo, file, action, expected, trash) {
+  const current = await prepareChange(repo, file, action)
+  if (current.fingerprint !== expected) throw new Error('文件或仓库状态已变化，请刷新并重新确认。')
+  if (action === 'trash') await trash(current.full)
+  else await git(repo, ['--literal-pathspecs', 'restore', action === 'unstage' ? '--staged' : '--worktree', '--', file])
+}
+module.exports = { listChanges, readChanges, prepareChange, applyChange }

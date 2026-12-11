@@ -1,10 +1,10 @@
-const { app, BrowserWindow, dialog, ipcMain, Tray, Menu } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Tray, Menu, shell } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const path = require('node:path')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { createSettingsStore } = require('./settings.cjs')
-const { listChanges, readChanges } = require('./changes.cjs')
+const { listChanges, readChanges, prepareChange, applyChange } = require('./changes.cjs')
 const { createScheduler } = require('./scheduler.cjs')
 const exec = promisify(execFile)
 let win, tray, quitting = false
@@ -56,6 +56,25 @@ ipcMain.handle('choose', async () => {
 ipcMain.handle('inspect', async (_event, folder) => inspect(getRepo(folder).path))
 ipcMain.handle('changes', async (_event, folder) => listChanges(getRepo(folder).path))
 ipcMain.handle('change-content', async (_event, folder, file, side) => readChanges(getRepo(folder).path, file, side))
+ipcMain.handle('change-action', async (_event, folder, file, action) => {
+  const repo = getRepo(folder), job = getJob(repo)
+  if (job.busy) throw new Error('仓库正在检查，请稍候。')
+  job.busy = true; notify()
+  try {
+    const prepared = await prepareChange(repo.path, file, action)
+    const descriptions = {
+      trash: ['移入回收站', '未跟踪文件将被移入回收站，可从回收站还原。'],
+      discard: ['丢弃未暂存改动', '文件将恢复为暂存区版本。未暂存的内容无法通过软件恢复，已暂存的内容保留。'],
+      unstage: ['取消暂存', '文件将从暂存区移除对应改动，工作区内容保留。']
+    }
+    const [label, detail] = descriptions[action]
+    const result = await dialog.showMessageBox(win, { type: 'warning', title: label, message: `确定对以下文件执行“${label}”吗？`, detail: `${file}\n\n${detail}`, buttons: ['取消', label], defaultId: 0, cancelId: 0, noLink: true })
+    if (result.response !== 1) return false
+    await applyChange(repo.path, file, action, prepared.fingerprint, full => shell.trashItem(full))
+    log(repo, `${label}：${file}`)
+    return true
+  } finally { job.busy = false; notify() }
+})
 ipcMain.handle('configure', async (_event, changes) => {
   const repo = getRepo(changes.path), job = getJob(repo)
   if (job.running || job.busy || job.pending) throw new Error('请先停止此仓库的同步，等待当前检查结束。')
