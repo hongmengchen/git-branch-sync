@@ -6,6 +6,7 @@ const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const exec = promisify(execFile)
 const limit = 1024 * 1024
+const previewLimit = 20 * 1024 * 1024
 async function git(repo, args) {
   return (await exec('git', ['-C', repo, ...args], { windowsHide: true, timeout: 20000, maxBuffer: 4 * limit, encoding: 'buffer', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' } })).stdout
 }
@@ -44,6 +45,38 @@ async function readChanges(repo, file, side) {
   } catch (error) { if (error.code !== 'ENOENT') throw error }
   return { original: index, modified }
 }
+async function readPreview(repo, file, side) {
+  const item = (await listChanges(repo)).find(entry => entry.path === file)
+  if (!item) throw new Error('文件状态已变化，请刷新列表。')
+  if (!['staged', 'working'].includes(side)) throw new Error('无效的查看类型。')
+  const types = { '.html': 'html', '.htm': 'html', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.pdf': 'application/pdf' }
+  const type = types[path.extname(file).toLowerCase()]
+  if (!type) return { kind: 'text', ...await readChanges(repo, file, side) }
+  let data
+  if (side === 'staged') {
+    if (item.status[0] === 'D' || item.status === '??') return { kind: type, missing: true }
+    const size = Number((await git(repo, ['cat-file', '-s', `:${file}`])).toString())
+    if (!Number.isSafeInteger(size) || size > previewLimit) throw new Error('文件超过 20 MB，无法预览。')
+    data = (await exec('git', ['-C', repo, 'show', `:${file}`], { windowsHide: true, timeout: 20000, maxBuffer: previewLimit + 1024, encoding: 'buffer', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' } })).stdout
+  } else {
+    try {
+      const root = await fs.realpath(repo), full = await fs.realpath(path.resolve(root, file))
+      const relative = path.relative(root, full)
+      if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw new Error('无法预览仓库外的文件。')
+      const stat = await fs.stat(full)
+      if (!stat.isFile() || stat.size > previewLimit) throw new Error('文件不是普通文件或超过 20 MB，无法预览。')
+      data = await fs.readFile(full)
+      if (data.length > previewLimit) throw new Error('文件超过 20 MB，无法预览。')
+    } catch (error) { if (error.code === 'ENOENT') return { kind: type, missing: true }; throw error }
+  }
+  if (type === 'html') {
+    const html = new TextDecoder('utf-8', { fatal: true }).decode(data)
+    let diff
+    try { diff = await readChanges(repo, file, side) } catch { diff = null }
+    return { kind: type, html, diff }
+  }
+  return { kind: type === 'application/pdf' ? 'pdf' : 'image', mime: type, base64: data.toString('base64') }
+}
 async function prepareChange(repo, file, action) {
   if (typeof file !== 'string' || !file || path.isAbsolute(file) || file.split(/[\\/]/).some(part => part === '..' || part === '.')) throw new Error('无效的文件路径。')
   const item = (await listChanges(repo)).find(entry => entry.path === file)
@@ -78,4 +111,4 @@ async function applyChange(repo, file, action, expected, trash) {
   if (action === 'trash') await trash(current.full)
   else await git(repo, ['--literal-pathspecs', 'restore', action === 'unstage' ? '--staged' : '--worktree', '--', file])
 }
-module.exports = { listChanges, readChanges, prepareChange, applyChange }
+module.exports = { listChanges, readChanges, readPreview, prepareChange, applyChange }

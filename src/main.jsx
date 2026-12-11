@@ -4,11 +4,49 @@ import { GitBranch, Plus, RefreshCw, Clock3, CircleCheck, Square, Play, FolderGi
 import { DiffEditor, loader } from '@monaco-editor/react'
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
+import * as pdfjs from 'pdfjs-dist'
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import './style.css'
 
+pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
 loader.config({ monaco })
 const api = window.branchSync
+function PdfPreview({ base64 }) {
+  const canvas = useRef(null)
+  const [doc, setDoc] = useState(null)
+  const [page, setPage] = useState(1)
+  const [failure, setFailure] = useState('')
+  useEffect(() => {
+    let active = true
+    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+    const task = pdfjs.getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: true })
+    task.promise.then(value => { if (active) setDoc(value) }).catch(() => { if (active) setFailure('PDF 无法打开，文件可能已损坏或需要密码。') })
+    return () => { active = false; task.destroy() }
+  }, [base64])
+  useEffect(() => {
+    if (!doc) return
+    let cancelled = false, render
+    doc.getPage(page).then(pdfPage => {
+      if (cancelled) return
+      const viewport = pdfPage.getViewport({ scale: 1.5 }), target = canvas.current
+      target.width = Math.ceil(viewport.width); target.height = Math.ceil(viewport.height)
+      render = pdfPage.render({ canvas: target, canvasContext: target.getContext('2d'), viewport })
+      return render.promise
+    }).catch(() => { if (!cancelled) setFailure('无法渲染此 PDF 页面。') })
+    return () => { cancelled = true; render?.cancel() }
+  }, [doc, page])
+  return <div className="preview-container">{failure ? <div className="viewer-message">{failure}</div> : <>{doc ? <div className="preview-toolbar"><button disabled={page <= 1} onClick={() => setPage(page - 1)}>上一页</button><span>{page} / {doc.numPages}</span><button disabled={page >= doc.numPages} onClick={() => setPage(page + 1)}>下一页</button></div> : <div className="viewer-message">正在加载 PDF…</div>}<div className="preview-scroll"><canvas ref={canvas}/></div></>}</div>
+}
+function FilePreview({ viewer, mode }) {
+  if (viewer.missing) return <div className="viewer-message">此版本的文件已删除。</div>
+  if (viewer.kind === 'html' && mode === 'preview') return <><div className="preview-note">预览已禁用脚本和外部资源；相对图片及样式可能无法显示。</div><iframe className="html-preview" title="HTML 效果预览" sandbox="" srcDoc={'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:">' + viewer.html}/></>
+  if (viewer.kind === 'image') return <div className="preview-scroll image-preview"><img src={`data:${viewer.mime};base64,${viewer.base64}`} alt={viewer.file.path}/></div>
+  if (viewer.kind === 'pdf') return <PdfPreview key={viewer.base64} base64={viewer.base64}/>
+  const diff = viewer.kind === 'html' ? viewer.diff : viewer
+  if (!diff) return <div className="viewer-message">文件过大或不是 UTF-8 文本，无法显示代码差异。</div>
+  return <DiffEditor original={diff.original} modified={diff.modified} originalModelPath={'original/' + viewer.file.path} modifiedModelPath={'modified/' + viewer.file.path} theme="vs-dark" options={{ readOnly: true, originalEditable: false, minimap: { enabled: false }, renderSideBySide: true, automaticLayout: true, scrollBeyondLastLine: false }}/>
+}
 function App() {
   const [config, setConfig] = useState({ path: '', branch: '', minutes: 15 })
   const [branches, setBranches] = useState([])
@@ -18,6 +56,7 @@ function App() {
   const [files, setFiles] = useState([])
   const [fileError, setFileError] = useState('')
   const [viewer, setViewer] = useState(null)
+  const [viewerMode, setViewerMode] = useState('preview')
   const fileRequest = useRef(0)
   const listRequest = useRef(0)
   const selection = useRef(0)
@@ -37,6 +76,7 @@ function App() {
   async function refreshFiles() { const request = ++listRequest.current; try { const items = await api.changes(config.path); if (request === listRequest.current) { setFiles(items); setFileError('') } } catch (e) { if (request === listRequest.current) setFileError('无法读取工作区变更，请检查仓库是否可用。') } }
   async function openFile(file, side) {
     const request = ++fileRequest.current
+    setViewerMode('preview')
     setViewer({ file, side, loading: true })
     try { const data = await api.changeContent(config.path, file.path, side); if (request === fileRequest.current) setViewer({ file, side, ...data }) }
     catch (e) { if (request === fileRequest.current) setViewer({ file, side, error: e.message.replace(/^Error invoking remote method '[^']+': Error: /, '') }) }
@@ -83,7 +123,7 @@ function App() {
         <section className="activity"><div className="activity-heading"><h2>最近活动</h2><span>{history.length ? `${history.length} 条记录` : '暂无记录'}</span></div>{history.length ? <div className="timeline">{history.map((item,i) => <div className="event" key={item.time+i}><div className={'event-icon ' + (item.message.includes('失败') ? 'failed' : '')}>{item.message.includes('失败') ? <AlertCircle size={15}/> : <CircleCheck size={15}/>}</div><div><strong>{item.message}</strong><span>{new Date(item.time).toLocaleString('zh-CN', {hour12:false})}</span></div></div>)}</div> : <div className="empty"><span>还没有同步记录</span></div>}</section>
       </div></div>
     </main>
-    {viewer && <div className="viewer-backdrop" onClick={() => { fileRequest.current++; setViewer(null) }}><section className="viewer" role="dialog" aria-modal="true" aria-label="文件差异" onClick={e => e.stopPropagation()}><div className="viewer-header"><div><strong title={viewer.file.path}>{viewer.file.path}</strong><p>{viewer.side === 'staged' ? '已提交版本 ↔ 暂存区' : '暂存区 ↔ 工作区'} · 只读</p></div><button className="secondary" onClick={() => { fileRequest.current++; setViewer(null) }}>关闭</button></div>{viewer.loading ? <div className="viewer-message">正在读取文件…</div> : viewer.error ? <div className="viewer-message">{viewer.error}</div> : <DiffEditor original={viewer.original} modified={viewer.modified} originalModelPath={'original/' + viewer.file.path} modifiedModelPath={'modified/' + viewer.file.path} theme="vs-dark" options={{ readOnly: true, originalEditable: false, minimap: { enabled: false }, renderSideBySide: true, automaticLayout: true, scrollBeyondLastLine: false }} />}</section></div>}
+    {viewer && <div className="viewer-backdrop" onClick={() => { fileRequest.current++; setViewer(null) }}><section className="viewer" role="dialog" aria-modal="true" aria-label="文件查看" onClick={e => e.stopPropagation()}><div className="viewer-header"><div><strong title={viewer.file.path}>{viewer.file.path}</strong><p>{viewer.side === 'staged' ? '已暂存版本' : '工作区版本'} · 只读</p></div>{viewer.kind === 'html' && !viewer.missing && <div className="preview-tabs"><button className={viewerMode === 'preview' ? 'selected' : ''} onClick={() => setViewerMode('preview')}>效果预览</button><button className={viewerMode === 'diff' ? 'selected' : ''} onClick={() => setViewerMode('diff')}>代码差异</button></div>}<button className="secondary" onClick={() => { fileRequest.current++; setViewer(null) }}>关闭</button></div>{viewer.loading ? <div className="viewer-message">正在读取文件…</div> : viewer.error ? <div className="viewer-message">{viewer.error}</div> : <FilePreview viewer={viewer} mode={viewerMode}/>}</section></div>}
   </div>
 }
 

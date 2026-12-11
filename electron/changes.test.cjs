@@ -4,7 +4,30 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
-const { listChanges, readChanges, prepareChange, applyChange } = require('./changes.cjs')
+const { listChanges, readChanges, readPreview, prepareChange, applyChange } = require('./changes.cjs')
+
+test('previews the selected staged or working version and reports deleted and oversized files', async t => {
+  const repo = await fs.mkdtemp(path.join(os.tmpdir(), 'branch-sync-preview-'))
+  t.after(() => fs.rm(repo, { recursive: true, force: true }))
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe' })
+  git('init'); git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.com')
+  for (const name of ['page.html', 'image.png', 'doc.pdf']) await fs.writeFile(path.join(repo, name), 'original')
+  git('add', '.'); git('commit', '-m', 'initial')
+  for (const name of ['page.html', 'image.png', 'doc.pdf']) await fs.writeFile(path.join(repo, name), `staged ${name}`)
+  git('add', '.')
+  for (const name of ['page.html', 'image.png', 'doc.pdf']) await fs.writeFile(path.join(repo, name), `working ${name}`)
+  assert.equal((await readPreview(repo, 'page.html', 'staged')).html, 'staged page.html')
+  assert.equal((await readPreview(repo, 'page.html', 'working')).diff.modified, 'working page.html')
+  for (const name of ['image.png', 'doc.pdf']) {
+    assert.equal(Buffer.from((await readPreview(repo, name, 'staged')).base64, 'base64').toString(), `staged ${name}`)
+    assert.equal(Buffer.from((await readPreview(repo, name, 'working')).base64, 'base64').toString(), `working ${name}`)
+  }
+  await fs.unlink(path.join(repo, 'doc.pdf'))
+  assert.equal((await readPreview(repo, 'doc.pdf', 'working')).missing, true)
+  await fs.writeFile(path.join(repo, 'large.png'), Buffer.alloc(20 * 1024 * 1024 + 1))
+  await assert.rejects(readPreview(repo, 'large.png', 'working'), /20 MB/)
+  await assert.rejects(readPreview(repo, '../outside.png', 'working'))
+})
 
 test('lists and previews staged, unstaged, renamed and untracked changes', async t => {
   const repo = await fs.mkdtemp(path.join(os.tmpdir(), 'branch-sync-changes-'))
