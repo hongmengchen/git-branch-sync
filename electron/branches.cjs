@@ -4,28 +4,52 @@ const exec = promisify(execFile)
 async function git(repo, args) {
   return (await exec('git', ['-C', repo, ...args], { windowsHide: true, timeout: 30000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' } })).stdout
 }
-async function listBranches(repo, baseName) {
-  const output = await git(repo, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)%00%(HEAD)', 'refs/heads/', 'refs/remotes/'])
+async function listBranches(repo, configuredBranch, requestedBase = '') {
+  if (typeof requestedBase !== 'string' || requestedBase.length > 1024) throw new Error('无效的对比基准。')
+  const [output, remoteOutput] = await Promise.all([
+    git(repo, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)%00%(HEAD)', 'refs/heads/', 'refs/remotes/']),
+    git(repo, ['remote'])
+  ])
+  const remoteNames = remoteOutput.split(/\r?\n/).filter(Boolean).sort((a, b) => b.length - a.length)
   const rows = output.split(/\r?\n/).filter(Boolean).map(line => {
     const [ref, oid, symref, head] = line.split('\0')
     const local = ref.startsWith('refs/heads/')
-    return { ref, oid, symref, name: ref.slice(local ? 11 : 13), type: local ? 'local' : 'remote', current: head === '*' }
-  }).filter(row => !row.symref)
-  const base = rows.find(row => row.ref === 'refs/heads/' + baseName)
+    const short = ref.slice(local ? 11 : 13)
+    const remote = local ? '' : remoteNames.find(name => short.startsWith(name + '/')) || short.split('/')[0]
+    return { ref, oid, symref, name: local ? short : short.slice(remote.length + 1), remote, type: local ? 'local' : 'remote', current: head === '*' }
+  }).filter(row => !row.symref && row.name)
+  const locals = rows.filter(row => row.type === 'local')
+  let defaultBranch = ''
+  try { defaultBranch = (await git(repo, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])).trim().replace(/^origin\//, '') } catch {}
+  const fallback = [defaultBranch, 'main', 'master', configuredBranch, locals[0]?.name].find(name => locals.some(row => row.name === name)) || ''
+  const baseName = requestedBase || fallback
+  const base = locals.find(row => row.name === baseName)
+  const groups = new Map()
+  for (const row of rows) {
+    if (!groups.has(row.name)) groups.set(row.name, { name: row.name, local: null, remotes: [] })
+    const group = groups.get(row.name)
+    if (row.type === 'local') group.local = row
+    else group.remotes.push(row)
+  }
+  const tasks = []
+  for (const row of rows) {
+    if (base) tasks.push({ left: base.oid, right: row.oid, target: row, key: 'comparison' })
+    else row.comparison = { error: '基准分支不存在' }
+  }
+  for (const group of groups.values()) if (group.local) for (const remote of group.remotes) tasks.push({ left: remote.oid, right: group.local.oid, target: remote, key: 'localComparison' })
   let index = 0
   async function worker() {
-    while (index < rows.length) {
-      const row = rows[index++]
-      row.baseline = row === base
-      if (!base) { row.error = '基准分支不存在'; continue }
+    while (index < tasks.length) {
+      const task = tasks[index++]
       try {
-        const result = (await git(repo, ['rev-list', '--left-right', '--count', `${base.oid}...${row.oid}`])).trim().split(/\s+/).map(Number)
+        const result = (await git(repo, ['rev-list', '--left-right', '--count', `${task.left}...${task.right}`])).trim().split(/\s+/).map(Number)
         if (result.length !== 2 || result.some(n => !Number.isSafeInteger(n) || n < 0)) throw new Error('invalid count')
-        row.behind = result[0]; row.ahead = result[1]
-      } catch { row.error = '无法比较提交' }
+        task.target[task.key] = { behind: result[0], ahead: result[1] }
+      } catch { task.target[task.key] = { error: '无法比较提交' } }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(4, rows.length) }, worker))
-  return { base: baseName, baseExists: !!base, branches: rows.map(({ oid, symref, ...row }) => row) }
+  await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, worker))
+  const clean = ({ oid, symref, ...row }) => row
+  return { base: baseName, baseExists: !!base, baseOptions: locals.map(row => row.name), branches: [...groups.values()].map(group => ({ name: group.name, local: group.local && clean(group.local), remotes: group.remotes.map(clean) })) }
 }
 module.exports = { listBranches }

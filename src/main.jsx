@@ -69,6 +69,7 @@ function App() {
   const [branchLoading, setBranchLoading] = useState(false)
   const [branchFilter, setBranchFilter] = useState('all')
   const [branchSearch, setBranchSearch] = useState('')
+  const [branchBase, setBranchBase] = useState('')
   const branchRequest = useRef(0)
   const fileRequest = useRef(0)
   const listRequest = useRef(0)
@@ -85,16 +86,17 @@ function App() {
   useEffect(() => {
     setFiles([]); setSelectedFiles([]); setViewer(null); setFileError(''); fileRequest.current++; listRequest.current++
     setBranchData(null); setBranchError(''); setBranchLoading(false)
+    setBranchBase('')
   }, [config.path])
   useEffect(() => { if (config.path && !job.busy) refreshFiles() }, [config.path, job.busy])
   useEffect(() => {
     if (page === 'branches' && config.path && !job.busy) refreshBranchList()
     return () => { branchRequest.current++ }
-  }, [page, config.path, config.branch, job.busy])
+  }, [page, config.path, config.branch, branchBase, job.busy])
   async function refreshBranchList() {
     const request = ++branchRequest.current
     setBranchLoading(true); setBranchError(''); setBranchData(null)
-    try { const result = await api.branches(config.path); if (request === branchRequest.current) setBranchData(result) }
+    try { const result = await api.branches(config.path, branchBase); if (request === branchRequest.current) setBranchData(result) }
     catch { if (request === branchRequest.current) setBranchError('无法读取分支，请检查仓库是否可用。') }
     finally { if (request === branchRequest.current) setBranchLoading(false) }
   }
@@ -133,7 +135,7 @@ function App() {
   async function save(next) { const current = selection.current; await action(async () => { const saved = await api.configure(next); if (selection.current === current) setConfig(saved); setRepos(items => items.map(item => item.path === saved.path ? saved : item)) }) }
   async function saveUpdateSettings(next) { setSettingsBusy(true); setSettingsError(''); try { setUpdateSettings(await api.updateSettings(next)) } catch (e) { setSettingsError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } finally { setSettingsBusy(false) } }
   const selectableFiles = files.filter(canSelectFile)
-  const visibleBranches = (branchData?.branches || []).filter(b => (branchFilter === 'all' || b.type === branchFilter) && b.name.toLocaleLowerCase().includes(branchSearch.trim().toLocaleLowerCase()))
+  const visibleBranches = (branchData?.branches || []).filter(b => (branchFilter === 'all' || (branchFilter === 'local' ? b.local : b.remotes.length)) && (b.name.toLocaleLowerCase().includes(branchSearch.trim().toLocaleLowerCase()) || b.remotes.some(r => `${r.remote}/${b.name}`.toLocaleLowerCase().includes(branchSearch.trim().toLocaleLowerCase()))))
   const name = config.path ? config.path.split(/[\\/]/).filter(Boolean).pop() : ''
   const updateText = { idle: `版本 ${state.version || ''}`, checking: '正在检查更新…', latest: '已是最新版本', available: `下载 ${state.updateVersion || '新版本'}`, downloading: `正在下载 ${state.updateVersion || '新版本'}…`, downloaded: `版本 ${state.updateVersion} 已就绪`, error: '检查更新失败', dev: '开发模式', manual: '下载最新版本' }[state.update]
   return <div className="shell">
@@ -165,10 +167,11 @@ function App() {
         </section>}
         <section className="activity"><div className="activity-heading"><h2>最近活动</h2><span>{history.length ? `${history.length} 条记录` : '暂无记录'}</span></div>{history.length ? <div className="timeline">{history.map((item,i) => <div className="event" key={item.time+i}><div className={'event-icon ' + (item.message.includes('失败') ? 'failed' : '')}>{item.message.includes('失败') ? <AlertCircle size={15}/> : <CircleCheck size={15}/>}</div><div><strong>{item.message}</strong><span>{new Date(item.time).toLocaleString('zh-CN', {hour12:false})}</span></div></div>)}</div> : <div className="empty"><span>还没有同步记录</span></div>}</section>
         </> : <section className="branches-page" aria-label="分支列表">
-          <div className="branches-heading"><div><h2>仓库分支</h2><p>对比基准：<strong title={config.branch}>{config.branch || '未设置'}</strong>（同步目标分支）</p></div><button className="secondary" disabled={branchLoading || job.busy} onClick={refreshBranchList}><RefreshCw size={14} className={branchLoading ? 'spin' : ''}/>刷新列表</button></div>
+          <div className="branches-heading"><div><h2>仓库分支</h2><p>查看分支与基准的提交差异</p></div><button className="secondary" disabled={branchLoading || job.busy} onClick={refreshBranchList}><RefreshCw size={14} className={branchLoading ? 'spin' : ''}/>刷新列表</button></div>
+          <div className="baseline-control"><label htmlFor="branch-base">对比基准</label><div className="select-wrap"><GitBranch size={15}/><select id="branch-base" value={branchData?.base || ''} disabled={!branchData || !branchData.baseOptions.length || branchLoading} onChange={e => setBranchBase(e.target.value)}>{branchData && !branchData.baseExists && <option value={branchData.base}>{branchData.base}（不存在）</option>}{branchData?.baseOptions.map(name => <option key={name} value={name}>{name}</option>)}</select><ChevronDown size={15}/></div><span>仅影响此页面，不改变同步目标</span></div>
           <p className="branches-note">远程分支显示本地保存的远程引用，以最近一次获取为准；刷新列表不会获取远程更新。</p>
-          <div className="branch-tools"><div className="branch-filters" aria-label="分支类型">{[['all','全部'],['local','本地'],['remote','远程']].map(([key, text]) => <button key={key} aria-pressed={branchFilter === key} onClick={() => setBranchFilter(key)}>{text}{branchData && <span>{key === 'all' ? branchData.branches.length : branchData.branches.filter(b => b.type === key).length}</span>}</button>)}</div><div className="branch-search"><Search size={15}/><input aria-label="搜索分支" placeholder="搜索分支" value={branchSearch} onChange={e => setBranchSearch(e.target.value)}/></div></div>
-          {branchError ? <div className="branch-message error" role="alert">{branchError}</div> : branchLoading || (!branchData && job.busy) ? <div className="branch-message">正在读取分支…</div> : branchData && <>{!branchData.baseExists && <div className="branch-warning"><AlertCircle size={16}/>基准分支不存在，请在同步概览中选择有效的目标分支。</div>}<div className="branch-list"><div className="branch-list-head"><span>分支</span><span>领先</span><span>落后</span></div>{visibleBranches.map(b => <div className="branch-row" key={b.ref}><div className="branch-identity">{b.type === 'local' ? <HardDrive size={16}/> : <Cloud size={16}/>}<div className="branch-info"><div className="branch-name"><strong title={b.name}>{b.name}</strong>{b.current && <span className="branch-tag">当前</span>}{b.baseline && <span className="branch-tag base">基准</span>}</div><small>{b.type === 'local' ? '本地' : '远程'}</small></div></div>{b.error ? <div className="branch-unavailable" title={b.error}>{b.error}</div> : <><span className="branch-count" aria-label={`领先 ${b.ahead} 个提交`}><ArrowUp size={13}/>{b.ahead}</span><span className="branch-count" aria-label={`落后 ${b.behind} 个提交`}><ArrowDown size={13}/>{b.behind}</span></>}</div>)}</div>{!visibleBranches.length && <div className="branch-message">{branchData.branches.length ? '没有找到匹配的分支' : '暂无分支'}</div>}</>}
+          <div className="branch-tools"><div className="branch-filters" aria-label="分支类型">{[['all','全部'],['local','本地'],['remote','远程']].map(([key, text]) => <button key={key} aria-pressed={branchFilter === key} onClick={() => setBranchFilter(key)}>{text}{branchData && <span>{key === 'all' ? branchData.branches.length : branchData.branches.filter(b => key === 'local' ? b.local : b.remotes.length).length}</span>}</button>)}</div><div className="branch-search"><Search size={15}/><input aria-label="搜索分支" placeholder="搜索分支" value={branchSearch} onChange={e => setBranchSearch(e.target.value)}/></div></div>
+          {branchError ? <div className="branch-message error" role="alert">{branchError}</div> : branchLoading || (!branchData && job.busy) ? <div className="branch-message">正在读取分支…</div> : branchData && <>{!branchData.baseExists && <div className="branch-warning"><AlertCircle size={16}/>基准分支不存在，请重新选择对比基准。</div>}<div className="branch-list"><div className="branch-list-head"><span>分支 / 位置</span><span>领先</span><span>落后</span></div>{visibleBranches.map(b => <div className="branch-group" key={b.name}><div className="branch-group-title"><GitBranch size={16}/><strong title={b.name}>{b.name}</strong>{b.local?.current && <span className="branch-tag">当前</span>}{b.local && b.name === branchData.base && <span className="branch-tag base">基准</span>}</div>{[...(b.local ? [b.local] : []), ...b.remotes].map(ref => <div key={ref.ref} className="branch-ref"><div className="branch-ref-info"><span className="branch-ref-label">{ref.type === 'local' ? <HardDrive size={14}/> : <Cloud size={14}/>}<span title={ref.type === 'local' ? '本地' : ref.remote}>{ref.type === 'local' ? '本地' : `远程 · ${ref.remote}`}</span></span>{ref.localComparison && <small>{ref.localComparison.error || `本地相对 ${ref.remote}：领先 ${ref.localComparison.ahead} · 落后 ${ref.localComparison.behind}`}</small>}</div>{ref.comparison.error ? <span className="branch-unavailable">{ref.comparison.error}</span> : <><span className="branch-count" aria-label={`相对基准领先 ${ref.comparison.ahead} 个提交`}><ArrowUp size={13}/>{ref.comparison.ahead}</span><span className="branch-count" aria-label={`相对基准落后 ${ref.comparison.behind} 个提交`}><ArrowDown size={13}/>{ref.comparison.behind}</span></>}</div>)}</div>)}</div>{!visibleBranches.length && <div className="branch-message">{branchData.branches.length ? '没有找到匹配的分支' : '暂无分支'}</div>}</>}
         </section>}
       </div></div>
     </main>
