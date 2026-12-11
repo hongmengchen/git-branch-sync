@@ -165,6 +165,9 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
     tray.on('click', () => tray.popUpContextMenu())
     tray.on('double-click', showWindow)
     await win.loadFile(path.join(__dirname, '../dist/index.html'))
+    // CI needs proof that Electron reached the loaded window, not just that a
+    // process exists (Gatekeeper can hold a process before its code runs).
+    if (process.env.BRANCH_SYNC_SMOKE_TEST === '1') console.log('BRANCH_SYNC_WINDOW_LOADED')
     scheduler.restore(config.repos)
     setInterval(() => {
       if (canAutoInstall({ platform: process.platform, packaged: app.isPackaged, downloaded: state.update === 'downloaded', enabled: config.updates.autoInstall, windowVisible: win && !win.isDestroyed() && win.isVisible(), idleSeconds: powerMonitor.getSystemIdleTime(), jobs: jobs.values(), settingsWriting, quitting })) {

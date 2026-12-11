@@ -16,10 +16,17 @@ smoke() {
   local app="$1" arch="$2" log="${RUNNER_TEMP:-/tmp}/branch-sync-$2-smoke.log"
   local data
   data=$(mktemp -d "${RUNNER_TEMP:-/tmp}/branch-sync-$2-data.XXXXXX")
-  "$app/Contents/MacOS/Branch Sync" --user-data-dir="$data" > "$log" 2>&1 &
+  BRANCH_SYNC_SMOKE_TEST=1 "$app/Contents/MacOS/Branch Sync" --user-data-dir="$data" > "$log" 2>&1 &
   smoke_pid=$!
-  sleep 10
-  if ! kill -0 "$smoke_pid" 2>/dev/null; then cat "$log"; return 1; fi
+  local ready=0
+  for _ in {1..30}; do
+    if grep -Fxq 'BRANCH_SYNC_WINDOW_LOADED' "$log"; then ready=1; break; fi
+    if ! kill -0 "$smoke_pid" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  if [ "$ready" -ne 1 ]; then echo 'Electron window did not finish loading' >&2; cat "$log"; return 1; fi
+  sleep 5
+  if ! kill -0 "$smoke_pid" 2>/dev/null; then echo 'Application exited after loading its window' >&2; cat "$log"; return 1; fi
   kill "$smoke_pid"
   wait "$smoke_pid" 2>/dev/null || true
   smoke_pid=""
