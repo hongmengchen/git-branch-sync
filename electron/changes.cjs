@@ -38,7 +38,8 @@ async function readChanges(repo, file, side) {
   let modified = ''
   try {
     const root = await fs.realpath(repo), full = await fs.realpath(path.resolve(root, file))
-    if (!full.toLowerCase().startsWith((root + path.sep).toLowerCase())) throw new Error('无法预览仓库外的文件。')
+    const relative = path.relative(root, full)
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw new Error('无法预览仓库外的文件。')
     const stat = await fs.stat(full)
     if (!stat.isFile() || stat.size > limit) throw new Error('文件不是普通文本或超过 1 MB，无法预览。')
     modified = text(await fs.readFile(full))

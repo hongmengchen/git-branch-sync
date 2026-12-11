@@ -1,14 +1,14 @@
 # Branch Sync
 
-Windows 桌面工具：定时检查远程更新，让本地 Git 主分支保持最新。
+Windows 和 macOS 桌面工具：定时检查远程更新，让本地 Git 主分支保持最新。
 
 ## 安装
 
-从 [最新版本](https://github.com/hongmengchen/git-branch-sync/releases/latest) 下载 `Branch-Sync-Setup` 安装程序，双击即可安装。需要 Windows x64 和 [Git for Windows](https://git-scm.com/download/win)；请先安装 Git 并配置远程仓库的凭据。安装程序暂未签名，Windows 可能显示发布者未知提示。
+从 [最新版本](https://github.com/hongmengchen/git-branch-sync/releases/latest) 下载适合你电脑的安装包：Windows x64 下载 `Branch-Sync-Setup`；macOS Apple 芯片下载 `mac-arm64.dmg`，Intel 芯片下载 `mac-x64.dmg`，打开后将应用拖入 Applications。请先安装 Git 并配置远程仓库的凭据；macOS 可能需要安装 Xcode 命令行工具。安装包目前未签名和公证，Windows 可能显示发布者未知；macOS 首次打开可能被 Gatekeeper 拦截，请在「系统设置 > 隐私与安全性」中查看提示并选择仍要打开。
 
 ## 使用
 
-打开软件，添加 Git 仓库，分别选择目标分支与检查间隔，点击「开始定时同步」。可以添加多个仓库，各自独立运行；点击「立即检查」可手动检查选中的仓库。关闭窗口后程序仍在系统托盘运行：双击托盘图标可打开窗口，右键可退出。退出程序或更新后重新打开，之前开启的定时同步会自动恢复；重启电脑后需先打开软件。
+打开软件，添加 Git 仓库，分别选择目标分支与检查间隔，点击「开始定时同步」。可以添加多个仓库，各自独立运行；点击「立即检查」可手动检查选中的仓库。关闭窗口后程序仍在系统托盘运行：双击托盘图标或点击 macOS Dock 图标可打开窗口，托盘菜单可退出。退出程序或更新后重新打开，之前开启的定时同步会自动恢复；重启电脑后需先打开软件。
 
 从 0.1.6 或更早版本升级时，由于旧版没有保存同步开关状态，需要为希望自动恢复的仓库重新点击一次「开始定时同步」。
 
@@ -16,16 +16,16 @@ Windows 桌面工具：定时检查远程更新，让本地 Git 主分支保持�
 
 工作区变更列表支持逐个丢弃未暂存改动、取消暂存，以及将未跟踪文件移入回收站。也可勾选多个文件批量移入回收站，包括已跟踪文件；已跟踪文件移入后会在工作区显示为删除，暂存区不受影响。已删除、重命名和冲突文件不可批量回收。操作前会显示确认提示；丢弃未暂存改动会将文件恢复到暂存区版本，原来的未暂存内容无法通过软件恢复。重命名、冲突文件和子模块需要通过 Git 处理。
 
-仓库路径、目标分支、间隔和定时同步开关以 JSON 明文保存在当前 Windows 用户的 `%APPDATA%\Branch Sync\settings.json` 中，旧版本的单仓库设置会自动读取。同步结果只保存在运行内存中，退出后清除；仓库文件和 Git 凭据仍由 Git 和 Windows 管理。
+仓库路径、目标分支、间隔和定时同步开关以 JSON 明文保存在 Windows 的 `%APPDATA%\Branch Sync\settings.json` 或 macOS 的 `~/Library/Application Support/Branch Sync/settings.json` 中，旧版本的单仓库设置会自动读取。同步结果只保存在运行内存中，退出后清除；仓库文件和 Git 凭据仍由 Git 和 Windows 管理。
 
 - 目标本地分支需要先设置远程上游，远程认证需要预先配置好。
 - 工作区有未提交或未跟踪文件时跳过；本地有领先提交或分叉时跳过。
 - 目标分支当前检出时使用 `git pull --ff-only`；在其他分支工作时，使用 Git 快进目标分支。目标分支若被其他工作树检出，Git 会拒绝更新。
-- 软件启动时检查 GitHub Releases 的新版本并自动下载，下载完成后可在窗口右上角选择重启安装。也可点击版本状态手动检查。
+- Windows 启动时检查 GitHub Releases 的新版本并自动下载，下载完成后可在窗口右上角选择重启安装。macOS 因尚未签名，点击右上角「下载最新版本」可打开发布页，下载并手动安装更新。
 
 ## 开发与发布
 
-需要 Node.js 24、Git 和 Windows PowerShell 5.1。
+需要 Node.js 24 和 Git；Windows 同步测试还需要 Windows PowerShell 5.1。
 
 ```powershell
 npm ci
@@ -35,6 +35,6 @@ npm start
 npm run dist
 ```
 
-`npm run dist` 在 `release/` 生成 Windows x64 NSIS 安装包、更新元数据和 blockmap。推送 `v*` 标签会触发 GitHub Actions 测试、构建并发布 Release；版本号需要先在 `package.json` 中更新。
+`npm run dist` 构建 Windows x64 安装包，`npm run dist:mac` 在 macOS 构建两个架构的 DMG（先准备 1024px 的 `assets/icon-mac.png`）。推送 `v*` 标签会触发 GitHub Actions 测试、构建并发布 Release；版本号需要先在 `package.json` 中更新。
 
 本项目界面采用 Electron、React 和 Vite，并参考了 [Orca](https://github.com/stablyai/orca) 的桌面技术栈。

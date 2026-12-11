@@ -110,7 +110,7 @@ function App() {
   async function save(next) { const current = selection.current; await action(async () => { const saved = await api.configure(next); if (selection.current === current) setConfig(saved); setRepos(items => items.map(item => item.path === saved.path ? saved : item)) }) }
   const selectableFiles = files.filter(canSelectFile)
   const name = config.path ? config.path.split(/[\\/]/).filter(Boolean).pop() : ''
-  const updateText = { idle: `版本 ${state.version || ''}`, checking: '正在检查更新…', latest: '已是最新版本', downloading: `正在下载 ${state.updateVersion || '新版本'}…`, downloaded: `版本 ${state.updateVersion} 已就绪`, error: '检查更新失败', dev: '开发模式' }[state.update]
+  const updateText = { idle: `版本 ${state.version || ''}`, checking: '正在检查更新…', latest: '已是最新版本', downloading: `正在下载 ${state.updateVersion || '新版本'}…`, downloaded: `版本 ${state.updateVersion} 已就绪`, error: '检查更新失败', dev: '开发模式', manual: '下载最新版本' }[state.update]
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><GitBranch size={20}/></div><span>Branch Sync<small>你的分支同步助手</small></span></div>

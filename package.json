@@ -1,7 +1,7 @@
 {
   "name": "git-branch-sync",
   "productName": "Branch Sync",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Keep a local Git branch up to date safely",
   "author": "hongmengchen",
   "license": "MIT",
@@ -11,7 +11,9 @@
     "build": "vite build",
     "start": "electron .",
     "dist": "npm run build && electron-builder --win nsis --x64 --publish never",
-    "test": "node --test electron/*.test.cjs && powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./test-sync.ps1"
+    "test": "node --test electron/*.test.cjs && powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./test-sync.ps1",
+    "test:node": "node --test electron/*.test.cjs",
+    "dist:mac": "npm run build && electron-builder --mac dmg --arm64 --x64 --publish never"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
@@ -39,7 +41,8 @@
       "electron/**/*",
       "assets/icon.ico",
       "sync.ps1",
-      "package.json"
+      "package.json",
+      "assets/icon.png"
     ],
     "asarUnpack": [
       "sync.ps1",
@@ -59,7 +62,15 @@
       "owner": "hongmengchen",
       "repo": "git-branch-sync"
     },
-    "artifactName": "Branch-Sync-Setup-${version}.${ext}"
+    "artifactName": "Branch-Sync-Setup-${version}.${ext}",
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "assets/icon-mac.png",
+      "identity": null,
+      "artifactName": "Branch-Sync-${version}-mac-${arch}.${ext}"
+    }
   },
   "overrides": {
     "dompurify": "^3.5.1"

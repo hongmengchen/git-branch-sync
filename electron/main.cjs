@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Tray, Menu, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Tray, Menu, shell, nativeImage } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const path = require('node:path')
 const { execFile } = require('node:child_process')
@@ -7,6 +7,8 @@ const { createSettingsStore } = require('./settings.cjs')
 const { listChanges, readPreview, prepareChange, applyChange, prepareTrashBatch, applyTrashBatch } = require('./changes.cjs')
 const { trayEntries } = require('./tray-status.cjs')
 const { createScheduler } = require('./scheduler.cjs')
+const { syncBranch } = require('./sync.cjs')
+if (process.platform === 'darwin') process.env.PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', process.env.PATH || ''].join(path.delimiter)
 const exec = promisify(execFile)
 let win, tray, quitting = false
 let config = { repos: [] }
@@ -36,9 +38,12 @@ async function sync(repo) {
   if (job.busy) return
   job.busy = true; job.syncing = true; notify()
   try {
-    const base = app.getAppPath().replace(/app\.asar$/, 'app.asar.unpacked')
-    const { stdout } = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(base, 'electron', 'run-sync.ps1'), path.join(base, 'sync.ps1'), repo.path, repo.branch], { timeout: 120000, windowsHide: true, maxBuffer: 1024 * 1024 })
-    const message = stdout.trim() || '检查完成。'
+    let message
+    if (process.platform === 'win32') {
+      const base = app.getAppPath().replace(/app\.asar$/, 'app.asar.unpacked')
+      const { stdout } = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(base, 'electron', 'run-sync.ps1'), path.join(base, 'sync.ps1'), repo.path, repo.branch], { timeout: 120000, windowsHide: true, maxBuffer: 1024 * 1024 })
+      message = stdout.trim() || '检查完成。'
+    } else message = await syncBranch(repo.path, repo.branch)
     job.syncResult = { message, time: new Date().toISOString() }; log(repo, message)
   } catch (error) { const message = `检查失败：${error.killed ? '连接超时。' : (error.stderr || error.message).trim()}`; job.syncResult = { message, time: new Date().toISOString() }; log(repo, message) }
   finally { job.busy = false; job.syncing = false; notify() }
@@ -49,7 +54,7 @@ ipcMain.handle('choose', async () => {
   const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: '选择 Git 仓库' })
   if (result.canceled) return null
   const info = await inspect(result.filePaths[0])
-  const existing = config.repos.find(r => r.path.toLowerCase() === info.root.toLowerCase())
+  const existing = config.repos.find(r => process.platform === 'win32' ? r.path.toLowerCase() === info.root.toLowerCase() : r.path === info.root)
   if (existing) return { repo: existing, branches: info.branches, config }
   const repo = { path: info.root, branch: [info.defaultBranch, 'main', 'master', info.branches[0]].find(b => info.branches.includes(b)), minutes: 15, enabled: false }
   config.repos.push(repo); await save(); log(repo, '仓库已添加，可以开始同步。')
@@ -109,7 +114,7 @@ ipcMain.handle('toggle', async (_event, folder) => {
   await scheduler.toggle(getRepo(folder))
 })
 ipcMain.handle('sync', async (_event, folder) => { const repo = getRepo(folder); if (getJob(repo).busy) throw new Error('正在检查，请稍候。'); sync(repo) })
-ipcMain.handle('check-update', async () => { if (!app.isPackaged) { state.update = 'dev'; notify(); return } try { await autoUpdater.checkForUpdates() } catch (e) { state.update = 'error'; state.updateMessage = '无法检查更新，请检查网络后重试。'; notify() } })
+ipcMain.handle('check-update', async () => { if (!app.isPackaged) { state.update = 'dev'; notify(); return } if (process.platform === 'darwin') { await shell.openExternal('https://github.com/hongmengchen/git-branch-sync/releases/latest'); return } try { await autoUpdater.checkForUpdates() } catch (e) { state.update = 'error'; state.updateMessage = '无法检查更新，请检查网络后重试。'; notify() } })
 ipcMain.handle('install-update', () => { if (state.update === 'downloaded') { quitting = true; autoUpdater.quitAndInstall() } })
 autoUpdater.autoDownload = true
 autoUpdater.on('checking-for-update', () => { state.update = 'checking'; notify() })
@@ -125,6 +130,7 @@ function updateTray() {
 }
 if (!app.requestSingleInstanceLock()) { app.quit() } else {
   app.on('second-instance', showWindow)
+  app.on('activate', showWindow)
   app.on('before-quit', () => { quitting = true })
   app.whenReady().then(async () => {
     settingsStore = createSettingsStore(settingsPath())
@@ -132,13 +138,15 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
     win = new BrowserWindow({ width: 1060, height: 730, minWidth: 850, minHeight: 620, backgroundColor: '#111318', title: 'Branch Sync', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } })
     win.on('close', event => { if (!quitting) { event.preventDefault(); win.hide() } })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    tray = new Tray(path.join(__dirname, '../assets/icon.ico'))
+    const trayIcon = process.platform === 'darwin' ? nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png')).resize({ width: 18, height: 18 }) : path.join(__dirname, '../assets/icon.ico')
+    tray = new Tray(trayIcon)
     tray.setToolTip('Branch Sync')
     updateTray()
     tray.on('click', () => tray.popUpContextMenu())
     tray.on('double-click', showWindow)
     await win.loadFile(path.join(__dirname, '../dist/index.html'))
     scheduler.restore(config.repos)
-    if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {})
+    if (app.isPackaged && process.platform === 'darwin') { state.update = 'manual'; notify() }
+    else if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {})
   })
 }
