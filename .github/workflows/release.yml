@@ -53,6 +53,11 @@ jobs:
           sleep 10
           if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/branch-sync-smoke.log"; exit 1; fi
           kill "$pid"
+      - name: Name macOS installers by chip
+        shell: bash
+        run: |
+          for file in release/*-mac-arm64.dmg; do mv "$file" "${file%-mac-arm64.dmg}-mac-Apple-Silicon-arm64.dmg"; done
+          for file in release/*-mac-x64.dmg; do mv "$file" "${file%-mac-x64.dmg}-mac-Intel-x64.dmg"; done
       - uses: actions/upload-artifact@v4
         with:
           name: macos-release

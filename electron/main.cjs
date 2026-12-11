@@ -8,6 +8,7 @@ const { listChanges, readPreview, prepareChange, applyChange, prepareTrashBatch,
 const { trayEntries } = require('./tray-status.cjs')
 const { createScheduler } = require('./scheduler.cjs')
 const { syncBranch } = require('./sync.cjs')
+const { listBranches } = require('./branches.cjs')
 if (process.platform === 'darwin') process.env.PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', process.env.PATH || ''].join(path.delimiter)
 const exec = promisify(execFile)
 let win, tray, quitting = false
@@ -61,6 +62,7 @@ ipcMain.handle('choose', async () => {
   return { repo, branches: info.branches, config }
 })
 ipcMain.handle('inspect', async (_event, folder) => inspect(getRepo(folder).path))
+ipcMain.handle('branches', async (_event, folder) => { const repo = getRepo(folder); return listBranches(repo.path, repo.branch) })
 ipcMain.handle('changes', async (_event, folder) => listChanges(getRepo(folder).path))
 ipcMain.handle('change-content', async (_event, folder, file, side) => readPreview(getRepo(folder).path, file, side))
 ipcMain.handle('change-action', async (_event, folder, file, action) => {

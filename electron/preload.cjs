@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('branchSync', {
   initial: () => ipcRenderer.invoke('initial'), choose: () => ipcRenderer.invoke('choose'), inspect: path => ipcRenderer.invoke('inspect', path),
+  branches: path => ipcRenderer.invoke('branches', path),
   configure: config => ipcRenderer.invoke('configure', config), remove: path => ipcRenderer.invoke('remove', path), toggle: path => ipcRenderer.invoke('toggle', path), sync: path => ipcRenderer.invoke('sync', path),
   changes: path => ipcRenderer.invoke('changes', path), changeContent: (path, file, side) => ipcRenderer.invoke('change-content', path, file, side),
   changeAction: (path, file, action) => ipcRenderer.invoke('change-action', path, file, action),

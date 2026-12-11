@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { GitBranch, Plus, RefreshCw, Clock3, CircleCheck, Square, Play, FolderGit2, AlertCircle, Download, ChevronDown } from 'lucide-react'
+import { GitBranch, Plus, RefreshCw, Clock3, CircleCheck, Square, Play, FolderGit2, AlertCircle, Download, ChevronDown, ArrowUp, ArrowDown, Search, Cloud, HardDrive } from 'lucide-react'
 import { DiffEditor, loader } from '@monaco-editor/react'
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
@@ -59,6 +59,13 @@ function App() {
   const [fileError, setFileError] = useState('')
   const [viewer, setViewer] = useState(null)
   const [viewerMode, setViewerMode] = useState('preview')
+  const [page, setPage] = useState('sync')
+  const [branchData, setBranchData] = useState(null)
+  const [branchError, setBranchError] = useState('')
+  const [branchLoading, setBranchLoading] = useState(false)
+  const [branchFilter, setBranchFilter] = useState('all')
+  const [branchSearch, setBranchSearch] = useState('')
+  const branchRequest = useRef(0)
   const fileRequest = useRef(0)
   const listRequest = useRef(0)
   const selection = useRef(0)
@@ -73,8 +80,20 @@ function App() {
   }, [])
   useEffect(() => {
     setFiles([]); setSelectedFiles([]); setViewer(null); setFileError(''); fileRequest.current++; listRequest.current++
+    setBranchData(null); setBranchError(''); setBranchLoading(false)
   }, [config.path])
   useEffect(() => { if (config.path && !job.busy) refreshFiles() }, [config.path, job.busy])
+  useEffect(() => {
+    if (page === 'branches' && config.path && !job.busy) refreshBranchList()
+    return () => { branchRequest.current++ }
+  }, [page, config.path, config.branch, job.busy])
+  async function refreshBranchList() {
+    const request = ++branchRequest.current
+    setBranchLoading(true); setBranchError(''); setBranchData(null)
+    try { const result = await api.branches(config.path); if (request === branchRequest.current) setBranchData(result) }
+    catch { if (request === branchRequest.current) setBranchError('无法读取分支，请检查仓库是否可用。') }
+    finally { if (request === branchRequest.current) setBranchLoading(false) }
+  }
   async function refreshFiles() { const request = ++listRequest.current; try { const items = await api.changes(config.path); if (request === listRequest.current) { setFiles(items); setSelectedFiles(selected => selected.filter(name => items.some(item => item.path === name && canSelectFile(item)))) } } catch (e) { if (request === listRequest.current) setFileError('无法读取工作区变更，请检查仓库是否可用。') } }
   async function openFile(file, side) {
     const request = ++fileRequest.current
@@ -109,6 +128,7 @@ function App() {
   async function remove() { await action(async () => { const result = await api.remove(config.path); setRepos(result.repos); if (result.repos.length) await selectRepo(result.repos[0]); else { selection.current++; setConfig({ path: '', branch: '', minutes: 15 }); setBranches([]) } }) }
   async function save(next) { const current = selection.current; await action(async () => { const saved = await api.configure(next); if (selection.current === current) setConfig(saved); setRepos(items => items.map(item => item.path === saved.path ? saved : item)) }) }
   const selectableFiles = files.filter(canSelectFile)
+  const visibleBranches = (branchData?.branches || []).filter(b => (branchFilter === 'all' || b.type === branchFilter) && b.name.toLocaleLowerCase().includes(branchSearch.trim().toLocaleLowerCase()))
   const name = config.path ? config.path.split(/[\\/]/).filter(Boolean).pop() : ''
   const updateText = { idle: `版本 ${state.version || ''}`, checking: '正在检查更新…', latest: '已是最新版本', downloading: `正在下载 ${state.updateVersion || '新版本'}…`, downloaded: `版本 ${state.updateVersion} 已就绪`, error: '检查更新失败', dev: '开发模式', manual: '下载最新版本' }[state.update]
   return <div className="shell">
@@ -124,7 +144,9 @@ function App() {
     </aside>
     <main>
       <header><div className="breadcrumb">仓库同步 {name && <><span>/</span><strong title={config.path}>{name}</strong></>}</div><button className="update" onClick={() => action(() => state.update === 'downloaded' ? api.installUpdate() : api.checkUpdate())} title={state.updateMessage || ''}>{state.update === 'downloaded' ? <Download size={15}/> : <RefreshCw size={14}/>} {state.update === 'downloaded' ? '重启并安装更新' : updateText}</button></header>
+      <nav className="page-nav" aria-label="仓库页面"><button aria-current={page === 'sync' ? 'page' : undefined} onClick={() => setPage('sync')}>同步概览</button><button aria-current={page === 'branches' ? 'page' : undefined} disabled={!config.path} onClick={() => setPage('branches')}>分支</button></nav>
       <div className="content-scroll"><div className="content">
+        {page === 'sync' || !config.path ? <>
         <section className="panel repository"><div className="section-top"><h2>同步设置</h2><span className={'pill ' + (job.running ? 'on' : '')}><span className="dot"/>{job.running ? '运行中' : '未启动'}</span></div>
           <label>当前仓库</label><div className="repo-select"><div className="folder-icon"><FolderGit2 size={21}/></div><div className="repo-text"><strong>{name || '添加一个本地仓库'}</strong><span title={config.path}>{config.path || '从左侧添加 Git 仓库'}</span></div>{config.path && <button className="secondary" disabled={locked} onClick={remove}>移除</button>}</div>
           <div className="fields"><div><label htmlFor="branch">目标分支</label><div className="select-wrap"><GitBranch size={16}/><select id="branch" disabled={!config.path || locked} value={config.branch} onChange={e => save({...config, branch:e.target.value})}>{branches.length === 0 && <option value="">选择仓库后显示</option>}{branches.map(b => <option key={b} value={b}>{b}</option>)}</select><ChevronDown size={15}/></div></div><div><label htmlFor="interval">检查间隔</label><div className="select-wrap"><Clock3 size={16}/><select id="interval" disabled={!config.path || locked} value={config.minutes} onChange={e => save({...config, minutes:Number(e.target.value)})}>{[1,5,15,30,60,120,360,720,1440].map(n => <option value={n} key={n}>{n < 60 ? `${n} 分钟` : `${n/60} 小时`}</option>)}</select><ChevronDown size={15}/></div></div></div>
@@ -136,6 +158,12 @@ function App() {
           {files.length ? <><div className="batch-actions"><label><input type="checkbox" checked={selectableFiles.length > 0 && selectedFiles.length === selectableFiles.length} disabled={!selectableFiles.length || job.busy} onChange={e => setSelectedFiles(e.target.checked ? selectableFiles.map(file => file.path) : [])}/>全选可回收文件</label><button className="secondary" disabled={!selectedFiles.length || job.busy} onClick={trashSelected}>移入回收站{selectedFiles.length > 0 ? `（${selectedFiles.length}）` : ''}</button></div><div className="file-list">{files.map(file => { const supported = !/[RCU]/.test(file.status) && !['AA', 'DD'].includes(file.status); return <div className="file-row" key={file.path}><input type="checkbox" aria-label={'选择 ' + file.path} checked={selectedFiles.includes(file.path)} disabled={!canSelectFile(file) || job.busy} onChange={e => setSelectedFiles(items => e.target.checked ? [...items, file.path] : items.filter(item => item !== file.path))}/><span className="file-status">{file.status === '??' ? '新' : file.status.trim()}</span><span className="file-path" title={file.path}>{file.path}</span><div className="file-actions">{file.status !== '??' && file.status[0] !== ' ' && <><button onClick={() => openFile(file, 'staged')}>已暂存</button>{supported && <button disabled={job.busy} onClick={() => changeAction(file, 'unstage')}>取消暂存</button>}</>}{(file.status === '??' || file.status[1] !== ' ') && <><button onClick={() => openFile(file, 'working')}>{file.status === '??' ? '查看' : '未暂存'}</button>{supported && <button className="danger-action" disabled={job.busy} onClick={() => changeAction(file, file.status === '??' ? 'trash' : 'discard')}>{file.status === '??' ? '移入回收站' : '丢弃改动'}</button>}</>}</div></div> })}</div></> : <div className="empty">工作区没有变更</div>}
         </section>}
         <section className="activity"><div className="activity-heading"><h2>最近活动</h2><span>{history.length ? `${history.length} 条记录` : '暂无记录'}</span></div>{history.length ? <div className="timeline">{history.map((item,i) => <div className="event" key={item.time+i}><div className={'event-icon ' + (item.message.includes('失败') ? 'failed' : '')}>{item.message.includes('失败') ? <AlertCircle size={15}/> : <CircleCheck size={15}/>}</div><div><strong>{item.message}</strong><span>{new Date(item.time).toLocaleString('zh-CN', {hour12:false})}</span></div></div>)}</div> : <div className="empty"><span>还没有同步记录</span></div>}</section>
+        </> : <section className="branches-page" aria-label="分支列表">
+          <div className="branches-heading"><div><h2>仓库分支</h2><p>对比基准：<strong title={config.branch}>{config.branch || '未设置'}</strong>（同步目标分支）</p></div><button className="secondary" disabled={branchLoading || job.busy} onClick={refreshBranchList}><RefreshCw size={14} className={branchLoading ? 'spin' : ''}/>刷新列表</button></div>
+          <p className="branches-note">远程分支显示本地保存的远程引用，以最近一次获取为准；刷新列表不会获取远程更新。</p>
+          <div className="branch-tools"><div className="branch-filters" aria-label="分支类型">{[['all','全部'],['local','本地'],['remote','远程']].map(([key, text]) => <button key={key} aria-pressed={branchFilter === key} onClick={() => setBranchFilter(key)}>{text}{branchData && <span>{key === 'all' ? branchData.branches.length : branchData.branches.filter(b => b.type === key).length}</span>}</button>)}</div><div className="branch-search"><Search size={15}/><input aria-label="搜索分支" placeholder="搜索分支" value={branchSearch} onChange={e => setBranchSearch(e.target.value)}/></div></div>
+          {branchError ? <div className="branch-message error" role="alert">{branchError}</div> : branchLoading || (!branchData && job.busy) ? <div className="branch-message">正在读取分支…</div> : branchData && <>{!branchData.baseExists && <div className="branch-warning"><AlertCircle size={16}/>基准分支不存在，请在同步概览中选择有效的目标分支。</div>}<div className="branch-list"><div className="branch-list-head"><span>分支</span><span>领先</span><span>落后</span></div>{visibleBranches.map(b => <div className="branch-row" key={b.ref}><div className="branch-identity">{b.type === 'local' ? <HardDrive size={16}/> : <Cloud size={16}/>}<div className="branch-info"><div className="branch-name"><strong title={b.name}>{b.name}</strong>{b.current && <span className="branch-tag">当前</span>}{b.baseline && <span className="branch-tag base">基准</span>}</div><small>{b.type === 'local' ? '本地' : '远程'}</small></div></div>{b.error ? <div className="branch-unavailable" title={b.error}>{b.error}</div> : <><span className="branch-count" aria-label={`领先 ${b.ahead} 个提交`}><ArrowUp size={13}/>{b.ahead}</span><span className="branch-count" aria-label={`落后 ${b.behind} 个提交`}><ArrowDown size={13}/>{b.behind}</span></>}</div>)}</div>{!visibleBranches.length && <div className="branch-message">{branchData.branches.length ? '没有找到匹配的分支' : '暂无分支'}</div>}</>}
+        </section>}
       </div></div>
     </main>
     {viewer && <div className="viewer-backdrop" onClick={() => { fileRequest.current++; setViewer(null) }}><section className="viewer" role="dialog" aria-modal="true" aria-label="文件查看" onClick={e => e.stopPropagation()}><div className="viewer-header"><div><strong title={viewer.file.path}>{viewer.file.path}</strong><p>{viewer.side === 'staged' ? '已暂存版本' : '工作区版本'} · 只读</p></div>{viewer.kind === 'html' && !viewer.missing && <div className="preview-tabs"><button className={viewerMode === 'preview' ? 'selected' : ''} onClick={() => setViewerMode('preview')}>效果预览</button><button className={viewerMode === 'diff' ? 'selected' : ''} onClick={() => setViewerMode('diff')}>代码差异</button></div>}<button className="secondary" onClick={() => { fileRequest.current++; setViewer(null) }}>关闭</button></div>{viewer.loading ? <div className="viewer-message">正在读取文件…</div> : viewer.error ? <div className="viewer-message">{viewer.error}</div> : <FilePreview viewer={viewer} mode={viewerMode}/>}</section></div>}

@@ -4,13 +4,15 @@ Windows 和 macOS 桌面工具：定时检查远程更新，让本地 Git 主分
 
 ## 安装
 
-从 [最新版本](https://github.com/hongmengchen/git-branch-sync/releases/latest) 下载适合你电脑的安装包：Windows x64 下载 `Branch-Sync-Setup`；macOS Apple 芯片下载 `mac-arm64.dmg`，Intel 芯片下载 `mac-x64.dmg`，打开后将应用拖入 Applications。请先安装 Git 并配置远程仓库的凭据；macOS 可能需要安装 Xcode 命令行工具。安装包目前未签名和公证，Windows 可能显示发布者未知；macOS 首次打开可能被 Gatekeeper 拦截，请在「系统设置 > 隐私与安全性」中查看提示并选择仍要打开。
+从 [最新版本](https://github.com/hongmengchen/git-branch-sync/releases/latest) 下载适合你电脑的安装包：Windows x64 下载 `Branch-Sync-Setup`；macOS Apple 芯片下载 `mac-Apple-Silicon-arm64.dmg`，Intel 芯片下载 `mac-Intel-x64.dmg`，打开后将应用拖入 Applications。请先安装 Git 并配置远程仓库的凭据；macOS 可能需要安装 Xcode 命令行工具。安装包目前未签名和公证，Windows 可能显示发布者未知；macOS 首次打开可能被 Gatekeeper 拦截，请在「系统设置 > 隐私与安全性」中查看提示并选择仍要打开。
 
 ## 使用
 
 打开软件，添加 Git 仓库，分别选择目标分支与检查间隔，点击「开始定时同步」。可以添加多个仓库，各自独立运行；点击「立即检查」可手动检查选中的仓库。关闭窗口后程序仍在系统托盘运行：双击托盘图标或点击 macOS Dock 图标可打开窗口，托盘菜单可退出。退出程序或更新后重新打开，之前开启的定时同步会自动恢复；重启电脑后需先打开软件。
 
 从 0.1.6 或更早版本升级时，由于旧版没有保存同步开关状态，需要为希望自动恢复的仓库重新点击一次「开始定时同步」。
+
+「分支」页面列出本地分支和本地保存的远程跟踪分支，按同步目标分支统计各自领先和落后的提交数。可按类型筛选或搜索；刷新只重新读取本地引用，不会执行远程获取，因此远程分支信息取决于最近一次 Git 获取。
 
 单击托盘图标可以直接查看各仓库定时任务状态和最近一次同步检查结果，展开仓库可查看检查时间及详细原因。结果保存在运行内存中，重启后需再次检查。选中仓库后，「工作区变更」会列出未提交和未跟踪文件；点击文件旁的按钮，可以只读方式比较已提交版本、暂存区和工作区。支持查看不超过 1 MB 的 UTF-8 文本差异；HTML 可切换效果预览和代码差异，PNG、JPEG、GIF、WebP、BMP、SVG 和 PDF 可直接预览，文件大小上限为 20 MB。HTML 预览禁用脚本和外部资源，相对样式与图片可能无法显示。PDF 支持翻页，暂不支持需要密码的文件。文件变化后可点击「刷新」。
 
