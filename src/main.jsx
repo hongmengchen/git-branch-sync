@@ -12,6 +12,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
 loader.config({ monaco })
 const api = window.branchSync
+const canSelectFile = file => !/[RCUD]/.test(file.status) && !['AA', 'DD'].includes(file.status)
 function PdfPreview({ base64 }) {
   const canvas = useRef(null)
   const [doc, setDoc] = useState(null)
@@ -54,6 +55,7 @@ function App() {
   const [state, setState] = useState({ history: [], message: '选择一个 Git 仓库开始。', update: 'idle' })
   const [error, setError] = useState('')
   const [files, setFiles] = useState([])
+  const [selectedFiles, setSelectedFiles] = useState([])
   const [fileError, setFileError] = useState('')
   const [viewer, setViewer] = useState(null)
   const [viewerMode, setViewerMode] = useState('preview')
@@ -70,10 +72,10 @@ function App() {
     return unsubscribe
   }, [])
   useEffect(() => {
-    setFiles([]); setViewer(null); setFileError(''); fileRequest.current++; listRequest.current++
+    setFiles([]); setSelectedFiles([]); setViewer(null); setFileError(''); fileRequest.current++; listRequest.current++
   }, [config.path])
   useEffect(() => { if (config.path && !job.busy) refreshFiles() }, [config.path, job.busy])
-  async function refreshFiles() { const request = ++listRequest.current; try { const items = await api.changes(config.path); if (request === listRequest.current) { setFiles(items); setFileError('') } } catch (e) { if (request === listRequest.current) setFileError('无法读取工作区变更，请检查仓库是否可用。') } }
+  async function refreshFiles() { const request = ++listRequest.current; try { const items = await api.changes(config.path); if (request === listRequest.current) { setFiles(items); setSelectedFiles(selected => selected.filter(name => items.some(item => item.path === name && canSelectFile(item)))) } } catch (e) { if (request === listRequest.current) setFileError('无法读取工作区变更，请检查仓库是否可用。') } }
   async function openFile(file, side) {
     const request = ++fileRequest.current
     setViewerMode('preview')
@@ -89,11 +91,24 @@ function App() {
       if (changed && selection.current === current) { fileRequest.current++; setViewer(null); await refreshFiles() }
     } catch (e) { if (selection.current === current) { setFileError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')); await refreshFiles().then(() => setFileError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, ''))) } }
   }
+  async function trashSelected() {
+    const current = selection.current, folder = config.path
+    try {
+      setFileError('')
+      const result = await api.trashBatch(folder, selectedFiles)
+      if (result && selection.current === current) {
+        setSelectedFiles(result.failed.map(item => item.file))
+        await refreshFiles()
+        if (result.failed.length) setFileError(`已移入 ${result.moved.length} 个文件；${result.failed.length} 个失败：${result.failed.map(item => `${item.file}（${item.message}）`).join('；')}`)
+      }
+    } catch (e) { if (selection.current === current) { await refreshFiles(); setFileError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } }
+  }
   async function action(fn) { setError(''); try { await fn() } catch (e) { setError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } }
   async function selectRepo(repo) { const current = ++selection.current; setError(''); setConfig(repo); setBranches([]); try { const info = await api.inspect(repo.path); if (selection.current === current) setBranches(info.branches) } catch (e) { if (selection.current === current) setError('无法打开仓库：' + e.message) } }
   async function choose() { await action(async () => { const result = await api.choose(); if (result) { selection.current++; setRepos(result.config.repos); setConfig(result.repo); setBranches(result.branches) } }) }
   async function remove() { await action(async () => { const result = await api.remove(config.path); setRepos(result.repos); if (result.repos.length) await selectRepo(result.repos[0]); else { selection.current++; setConfig({ path: '', branch: '', minutes: 15 }); setBranches([]) } }) }
   async function save(next) { const current = selection.current; await action(async () => { const saved = await api.configure(next); if (selection.current === current) setConfig(saved); setRepos(items => items.map(item => item.path === saved.path ? saved : item)) }) }
+  const selectableFiles = files.filter(canSelectFile)
   const name = config.path ? config.path.split(/[\\/]/).filter(Boolean).pop() : ''
   const updateText = { idle: `版本 ${state.version || ''}`, checking: '正在检查更新…', latest: '已是最新版本', downloading: `正在下载 ${state.updateVersion || '新版本'}…`, downloaded: `版本 ${state.updateVersion} 已就绪`, error: '检查更新失败', dev: '开发模式' }[state.update]
   return <div className="shell">
@@ -118,7 +133,7 @@ function App() {
         {error && <div className="error"><AlertCircle size={16}/>{error}</div>}
         {config.path && <section className="changes"><div className="activity-heading"><div><h2>工作区变更</h2><p>有未提交或未跟踪的文件时，同步会跳过。</p></div><button className="secondary" onClick={refreshFiles}><RefreshCw size={14}/>刷新</button></div>
           {fileError && <div className="error">{fileError}</div>}
-          {files.length ? <div className="file-list">{files.map(file => { const supported = !/[RCU]/.test(file.status) && !['AA', 'DD'].includes(file.status); return <div className="file-row" key={file.path}><span className="file-status">{file.status === '??' ? '新' : file.status.trim()}</span><span className="file-path" title={file.path}>{file.path}</span><div className="file-actions">{file.status !== '??' && file.status[0] !== ' ' && <><button onClick={() => openFile(file, 'staged')}>已暂存</button>{supported && <button disabled={job.busy} onClick={() => changeAction(file, 'unstage')}>取消暂存</button>}</>}{(file.status === '??' || file.status[1] !== ' ') && <><button onClick={() => openFile(file, 'working')}>{file.status === '??' ? '查看' : '未暂存'}</button>{supported && <button className="danger-action" disabled={job.busy} onClick={() => changeAction(file, file.status === '??' ? 'trash' : 'discard')}>{file.status === '??' ? '移入回收站' : '丢弃改动'}</button>}</>}</div></div> })}</div> : <div className="empty">工作区没有变更</div>}
+          {files.length ? <><div className="batch-actions"><label><input type="checkbox" checked={selectableFiles.length > 0 && selectedFiles.length === selectableFiles.length} disabled={!selectableFiles.length || job.busy} onChange={e => setSelectedFiles(e.target.checked ? selectableFiles.map(file => file.path) : [])}/>全选可回收文件</label><button className="secondary" disabled={!selectedFiles.length || job.busy} onClick={trashSelected}>移入回收站{selectedFiles.length > 0 ? `（${selectedFiles.length}）` : ''}</button></div><div className="file-list">{files.map(file => { const supported = !/[RCU]/.test(file.status) && !['AA', 'DD'].includes(file.status); return <div className="file-row" key={file.path}><input type="checkbox" aria-label={'选择 ' + file.path} checked={selectedFiles.includes(file.path)} disabled={!canSelectFile(file) || job.busy} onChange={e => setSelectedFiles(items => e.target.checked ? [...items, file.path] : items.filter(item => item !== file.path))}/><span className="file-status">{file.status === '??' ? '新' : file.status.trim()}</span><span className="file-path" title={file.path}>{file.path}</span><div className="file-actions">{file.status !== '??' && file.status[0] !== ' ' && <><button onClick={() => openFile(file, 'staged')}>已暂存</button>{supported && <button disabled={job.busy} onClick={() => changeAction(file, 'unstage')}>取消暂存</button>}</>}{(file.status === '??' || file.status[1] !== ' ') && <><button onClick={() => openFile(file, 'working')}>{file.status === '??' ? '查看' : '未暂存'}</button>{supported && <button className="danger-action" disabled={job.busy} onClick={() => changeAction(file, file.status === '??' ? 'trash' : 'discard')}>{file.status === '??' ? '移入回收站' : '丢弃改动'}</button>}</>}</div></div> })}</div></> : <div className="empty">工作区没有变更</div>}
         </section>}
         <section className="activity"><div className="activity-heading"><h2>最近活动</h2><span>{history.length ? `${history.length} 条记录` : '暂无记录'}</span></div>{history.length ? <div className="timeline">{history.map((item,i) => <div className="event" key={item.time+i}><div className={'event-icon ' + (item.message.includes('失败') ? 'failed' : '')}>{item.message.includes('失败') ? <AlertCircle size={15}/> : <CircleCheck size={15}/>}</div><div><strong>{item.message}</strong><span>{new Date(item.time).toLocaleString('zh-CN', {hour12:false})}</span></div></div>)}</div> : <div className="empty"><span>还没有同步记录</span></div>}</section>
       </div></div>

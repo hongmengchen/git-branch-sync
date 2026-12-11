@@ -4,7 +4,8 @@ const path = require('node:path')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { createSettingsStore } = require('./settings.cjs')
-const { listChanges, readPreview, prepareChange, applyChange } = require('./changes.cjs')
+const { listChanges, readPreview, prepareChange, applyChange, prepareTrashBatch, applyTrashBatch } = require('./changes.cjs')
+const { trayEntries } = require('./tray-status.cjs')
 const { createScheduler } = require('./scheduler.cjs')
 const exec = promisify(execFile)
 let win, tray, quitting = false
@@ -33,13 +34,14 @@ function getJob(repo) { return scheduler.jobFor(repo) }
 async function sync(repo) {
   const job = getJob(repo)
   if (job.busy) return
-  job.busy = true; notify()
+  job.busy = true; job.syncing = true; notify()
   try {
     const base = app.getAppPath().replace(/app\.asar$/, 'app.asar.unpacked')
     const { stdout } = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(base, 'electron', 'run-sync.ps1'), path.join(base, 'sync.ps1'), repo.path, repo.branch], { timeout: 120000, windowsHide: true, maxBuffer: 1024 * 1024 })
-    log(repo, stdout.trim() || '检查完成。')
-  } catch (error) { log(repo, `检查失败：${error.killed ? '连接超时。' : (error.stderr || error.message).trim()}`) }
-  finally { job.busy = false; notify() }
+    const message = stdout.trim() || '检查完成。'
+    job.syncResult = { message, time: new Date().toISOString() }; log(repo, message)
+  } catch (error) { const message = `检查失败：${error.killed ? '连接超时。' : (error.stderr || error.message).trim()}`; job.syncResult = { message, time: new Date().toISOString() }; log(repo, message) }
+  finally { job.busy = false; job.syncing = false; notify() }
 }
 const scheduler = createScheduler({ jobs, save, sync, log, notify })
 ipcMain.handle('initial', async () => ({ config, state }))
@@ -75,6 +77,20 @@ ipcMain.handle('change-action', async (_event, folder, file, action) => {
     return true
   } finally { job.busy = false; notify() }
 })
+ipcMain.handle('trash-batch', async (_event, folder, files) => {
+  const repo = getRepo(folder), job = getJob(repo)
+  if (job.busy) throw new Error('仓库正在检查，请稍候。')
+  job.busy = true; notify()
+  try {
+    const prepared = await prepareTrashBatch(repo.path, files)
+    const names = files.slice(0, 15).join('\n') + (files.length > 15 ? `\n……另有 ${files.length - 15} 个文件` : '')
+    const result = await dialog.showMessageBox(win, { type: 'warning', title: '批量移入回收站', message: `确定将 ${files.length} 个文件移入回收站吗？`, detail: `${names}\n\n已跟踪文件会在工作区显示为删除，暂存区不会改变。文件可从回收站还原。`, buttons: ['取消', '移入回收站'], defaultId: 0, cancelId: 0, noLink: true })
+    if (result.response !== 1) return null
+    const outcome = await applyTrashBatch(repo.path, prepared, full => shell.trashItem(full))
+    if (outcome.moved.length) log(repo, `已将 ${outcome.moved.length} 个文件移入回收站。`)
+    return outcome
+  } finally { job.busy = false; notify() }
+})
 ipcMain.handle('configure', async (_event, changes) => {
   const repo = getRepo(changes.path), job = getJob(repo)
   if (job.running || job.busy || job.pending) throw new Error('请先停止此仓库的同步，等待当前检查结束。')
@@ -104,11 +120,7 @@ autoUpdater.on('error', () => { state.update = 'error'; state.updateMessage = '�
 function showWindow() { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } }
 function updateTray() {
   if (!tray) return
-  const entries = config.repos.map(repo => {
-    const job = getJob(repo)
-    const status = job.busy ? '正在检查' : job.running ? '定时同步中' : '已停止'
-    return { label: `${path.basename(repo.path)} · ${status}`, submenu: [{ label: repo.path, enabled: false }, { label: job.message || '暂无检查结果', enabled: false }, { label: '打开主窗口', click: showWindow }] }
-  })
+  const entries = trayEntries(config.repos, jobs, showWindow)
   tray.setContextMenu(Menu.buildFromTemplate([{ label: '打开 Branch Sync', click: showWindow }, { type: 'separator' }, ...(entries.length ? entries : [{ label: '尚未添加仓库', enabled: false }]), { type: 'separator' }, { label: '退出', click: () => app.quit() }]))
 }
 if (!app.requestSingleInstanceLock()) { app.quit() } else {

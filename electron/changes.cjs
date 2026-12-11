@@ -82,7 +82,7 @@ async function prepareChange(repo, file, action) {
   const item = (await listChanges(repo)).find(entry => entry.path === file)
   if (!item) throw new Error('文件状态已变化，请刷新列表。')
   if (/[RCU]/.test(item.status) || ['AA', 'DD'].includes(item.status)) throw new Error('重命名或冲突文件暂不支持此操作，请使用 Git 处理。')
-  if (action === 'trash' ? item.status !== '??' : action === 'discard' ? item.status === '??' || item.status[1] === ' ' : action === 'unstage' ? item.status === '??' || item.status[0] === ' ' : true) throw new Error('文件状态已变化，请刷新列表。')
+  if (action === 'trash' ? item.status !== '??' : action === 'trash-batch' ? item.status[1] === 'D' : action === 'discard' ? item.status === '??' || item.status[1] === ' ' : action === 'unstage' ? item.status === '??' || item.status[0] === ' ' : true) throw new Error('文件状态已变化，请刷新列表。')
   const root = await fs.realpath(repo), full = path.resolve(root, file)
   let parentPath = path.dirname(full), parent
   while (!parent) {
@@ -102,13 +102,30 @@ async function prepareChange(repo, file, action) {
     if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('只支持操作普通文件，暂不支持目录或链接。')
     hash.update(String(stat.size)).update(String(stat.mtimeMs))
     for await (const chunk of createReadStream(full)) hash.update(chunk)
-  } catch (error) { if (error.code !== 'ENOENT' || action === 'trash') throw error; hash.update('missing') }
+  } catch (error) { if (error.code !== 'ENOENT' || action === 'trash' || action === 'trash-batch') throw error; hash.update('missing') }
   return { full, fingerprint: hash.digest('hex') }
 }
 async function applyChange(repo, file, action, expected, trash) {
   const current = await prepareChange(repo, file, action)
   if (current.fingerprint !== expected) throw new Error('文件或仓库状态已变化，请刷新并重新确认。')
-  if (action === 'trash') await trash(current.full)
+  if (action === 'trash' || action === 'trash-batch') await trash(current.full)
   else await git(repo, ['--literal-pathspecs', 'restore', action === 'unstage' ? '--staged' : '--worktree', '--', file])
 }
-module.exports = { listChanges, readChanges, readPreview, prepareChange, applyChange }
+async function prepareTrashBatch(repo, files) {
+  if (!Array.isArray(files) || !files.length || files.some(file => typeof file !== 'string') || new Set(files).size !== files.length) throw new Error('请选择不同的文件。')
+  const prepared = []
+  for (const file of files) {
+    try { prepared.push({ file, ...(await prepareChange(repo, file, 'trash-batch')) }) }
+    catch (error) { throw new Error(`${file}：${error.message}`) }
+  }
+  return prepared
+}
+async function applyTrashBatch(repo, prepared, trash) {
+  const moved = [], failed = []
+  for (const item of prepared) {
+    try { await applyChange(repo, item.file, 'trash-batch', item.fingerprint, trash); moved.push(item.file) }
+    catch (error) { failed.push({ file: item.file, message: error.message }) }
+  }
+  return { moved, failed }
+}
+module.exports = { listChanges, readChanges, readPreview, prepareChange, applyChange, prepareTrashBatch, applyTrashBatch }
