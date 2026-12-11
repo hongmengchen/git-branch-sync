@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { GitBranch, Plus, RefreshCw, Clock3, CircleCheck, Square, Play, FolderGit2, AlertCircle, Download, ChevronDown, ArrowUp, ArrowDown, Search, Cloud, HardDrive, Settings } from 'lucide-react'
+import { GitBranch, Plus, RefreshCw, Clock3, CircleCheck, Square, Play, FolderGit2, AlertCircle, Download, ChevronDown, ArrowUp, ArrowDown, Search, Cloud, HardDrive, Settings, ExternalLink } from 'lucide-react'
 import { DiffEditor, loader } from '@monaco-editor/react'
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
@@ -48,6 +48,21 @@ function FilePreview({ viewer, mode }) {
   if (!diff) return <div className="viewer-message">文件过大或不是 UTF-8 文本，无法显示代码差异。</div>
   return <DiffEditor original={diff.original} modified={diff.modified} originalModelPath={'original/' + viewer.file.path} modifiedModelPath={'modified/' + viewer.file.path} theme="vs-dark" options={{ readOnly: true, originalEditable: false, minimap: { enabled: false }, renderSideBySide: true, automaticLayout: true, scrollBeyondLastLine: false }}/>
 }
+function Cleanup({ repo, job, onChange }) {
+  const [selected, setSelected] = useState([])
+  const [error, setError] = useState('')
+  const cleanup = job.cleanup || {}, candidates = cleanup.candidates || []
+  async function run(fn) { setError(''); try { await fn() } catch (e) { setError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } }
+  return <section className="panel cleanup-panel">
+    <div className="setting-row"><div><strong>自动检查可清理分支</strong><p>按此仓库的检查间隔扫描，只列出候选；需要你确认后才会删除。</p></div><button className="switch" role="switch" aria-label="自动检查可清理分支" aria-checked={!!repo.cleanupEnabled} disabled={job.busy} onClick={() => run(async () => { onChange(await api.cleanupToggle(repo.path, !repo.cleanupEnabled)); setSelected([]) })}><span/></button></div>
+    {repo.cleanupEnabled && <><p className="cleanup-note">以 {cleanup.base || 'origin 默认分支'} 为基准，仅列出已合并的分支。默认分支、同步目标和有文件变更的工作区不会清理。远程分支删除后会影响其他人。</p><div className="cleanup-heading"><h2>可清理候选 <span>{candidates.length}</span></h2><button className="secondary" disabled={job.busy} onClick={() => run(() => api.cleanupRefresh(repo.path))}><RefreshCw size={14}/>重新检查</button></div>
+      {(error || cleanup.error) && <div className="error" role="alert">{error || cleanup.error}</div>}
+      {cleanup.scanning ? <p className="cleanup-empty">正在检查远程分支和工作区…</p> : !candidates.length ? <p className="cleanup-empty">暂无可清理的分支</p> : <><div className="cleanup-list">{candidates.map(item => <label className="cleanup-item" key={item.id}><input type="checkbox" disabled={job.busy} checked={selected.includes(item.id)} onChange={e => setSelected(items => e.target.checked ? [...items, item.id] : items.filter(id => id !== item.id))}/><span><strong>{item.type === 'remote' ? `${item.remote}/${item.name}` : item.name}</strong><small>{item.type === 'remote' ? '远程分支' : item.worktree ? `本地分支 · 删除 worktree：${item.worktree}` : '本地分支'}</small></span></label>)}</div><div className="cleanup-actions"><span>已选择 {selected.filter(id => candidates.some(item => item.id === id)).length} 项</span><button className="secondary" disabled={job.busy || !selected.some(id => candidates.some(item => item.id === id))} onClick={() => run(async () => { const ids = selected.filter(id => candidates.some(item => item.id === id)); if (await api.cleanupConfirm(repo.path, ids)) setSelected([]) })}>审查并加入删除队列</button></div></>}
+      {!!cleanup.queue?.length && <div className="cleanup-queue"><h2>删除队列</h2>{cleanup.queue.map(item => <div key={item.id}><span>{item.remote ? `${item.remote}/` : ''}{item.name} <small>{item.type === 'remote' ? '远程' : '本地'}</small></span><span>{item.status}{item.error && `：${item.error}`}</span></div>)}</div>}
+    </>}
+    {!repo.cleanupEnabled && error && <div className="error" role="alert">{error}</div>}
+  </section>
+}
 function App() {
   const [config, setConfig] = useState({ path: '', branch: '', minutes: 15 })
   const [branches, setBranches] = useState([])
@@ -67,6 +82,7 @@ function App() {
   const [branchData, setBranchData] = useState(null)
   const [branchError, setBranchError] = useState('')
   const [branchLoading, setBranchLoading] = useState(false)
+  const [branchUpdatedAt, setBranchUpdatedAt] = useState(null)
   const [branchFilter, setBranchFilter] = useState('all')
   const [branchSearch, setBranchSearch] = useState('')
   const [branchBase, setBranchBase] = useState('')
@@ -90,16 +106,21 @@ function App() {
   }, [config.path])
   useEffect(() => { if (config.path && !job.busy) refreshFiles() }, [config.path, job.busy])
   useEffect(() => {
-    if (page === 'branches' && config.path && !job.busy) refreshBranchList()
-    return () => { branchRequest.current++ }
-  }, [page, config.path, config.branch, branchBase, job.busy])
-  async function refreshBranchList() {
+    setBranchData(null); setBranchUpdatedAt(null); setBranchError('')
+    if (page === 'branches' && config.path) refreshBranchList()
+    const unsubscribe = api.onBranchIndex(({ folder, base, result }) => {
+      if (folder === config.path && base === branchBase) applyBranchResult(result)
+    })
+    return () => { branchRequest.current++; unsubscribe() }
+  }, [page, config.path, config.branch, branchBase])
+  function applyBranchResult(result) { setBranchData(result.data); setBranchUpdatedAt(result.updatedAt); setBranchLoading(result.refreshing); setBranchError(result.error || '') }
+  async function refreshBranchList(force = false) {
     const request = ++branchRequest.current
-    setBranchLoading(true); setBranchError(''); setBranchData(null)
-    try { const result = await api.branches(config.path, branchBase); if (request === branchRequest.current) setBranchData(result) }
-    catch { if (request === branchRequest.current) setBranchError('无法读取分支，请检查仓库是否可用。') }
-    finally { if (request === branchRequest.current) setBranchLoading(false) }
+    setBranchLoading(true); setBranchError('')
+    try { const result = await api.branches(config.path, branchBase, force); if (request === branchRequest.current) applyBranchResult(result) }
+    catch { if (request === branchRequest.current) { setBranchLoading(false); setBranchError('无法读取分支，请检查仓库是否可用。') } }
   }
+  async function openBranch(remote, name) { try { await api.openBranch(config.path, remote, name) } catch (e) { setBranchError(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) } }
   async function refreshFiles() { const request = ++listRequest.current; try { const items = await api.changes(config.path); if (request === listRequest.current) { setFiles(items); setSelectedFiles(selected => selected.filter(name => items.some(item => item.path === name && canSelectFile(item)))) } } catch (e) { if (request === listRequest.current) setFileError('无法读取工作区变更，请检查仓库是否可用。') } }
   async function openFile(file, side) {
     const request = ++fileRequest.current
@@ -168,6 +189,7 @@ function App() {
         <section className="activity"><div className="activity-heading"><h2>最近活动</h2><span>{history.length ? `${history.length} 条记录` : '暂无记录'}</span></div>{history.length ? <div className="timeline">{history.map((item,i) => <div className="event" key={item.time+i}><div className={'event-icon ' + (item.message.includes('失败') ? 'failed' : '')}>{item.message.includes('失败') ? <AlertCircle size={15}/> : <CircleCheck size={15}/>}</div><div><strong>{item.message}</strong><span>{new Date(item.time).toLocaleString('zh-CN', {hour12:false})}</span></div></div>)}</div> : <div className="empty"><span>还没有同步记录</span></div>}</section>
         </> : <section className="branches-page" aria-label="分支列表">
           <div className="branches-heading"><div><h2>仓库分支</h2><p>查看分支与基准的提交差异</p></div><button className="secondary" disabled={branchLoading || job.busy} onClick={refreshBranchList}><RefreshCw size={14} className={branchLoading ? 'spin' : ''}/>刷新列表</button></div>
+          <Cleanup key={config.path} repo={config} job={job} onChange={saved => { setConfig(saved); setRepos(items => items.map(item => item.path === saved.path ? saved : item)) }}/>
           <div className="baseline-control"><label htmlFor="branch-base">对比基准</label><div className="select-wrap"><GitBranch size={15}/><select id="branch-base" value={branchData?.base || ''} disabled={!branchData || !branchData.baseOptions.length || branchLoading} onChange={e => setBranchBase(e.target.value)}>{branchData && !branchData.baseExists && <option value={branchData.base}>{branchData.base}（不存在）</option>}{branchData?.baseOptions.map(name => <option key={name} value={name}>{name}</option>)}</select><ChevronDown size={15}/></div><span>仅影响此页面，不改变同步目标</span></div>
           <p className="branches-note">远程分支显示本地保存的远程引用，以最近一次获取为准；刷新列表不会获取远程更新。</p>
           <div className="branch-tools"><div className="branch-filters" aria-label="分支类型">{[['all','全部'],['local','本地'],['remote','远程']].map(([key, text]) => <button key={key} aria-pressed={branchFilter === key} onClick={() => setBranchFilter(key)}>{text}{branchData && <span>{key === 'all' ? branchData.branches.length : branchData.branches.filter(b => key === 'local' ? b.local : b.remotes.length).length}</span>}</button>)}</div><div className="branch-search"><Search size={15}/><input aria-label="搜索分支" placeholder="搜索分支" value={branchSearch} onChange={e => setBranchSearch(e.target.value)}/></div></div>

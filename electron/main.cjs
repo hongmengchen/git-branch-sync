@@ -9,6 +9,9 @@ const { trayEntries } = require('./tray-status.cjs')
 const { createScheduler } = require('./scheduler.cjs')
 const { syncBranch } = require('./sync.cjs')
 const { listBranches } = require('./branches.cjs')
+const { createBranchIndex } = require('./branch-index.cjs')
+const { branchUrl } = require('./branch-url.cjs')
+const { scanCleanup, removeCandidate } = require('./cleanup.cjs')
 const { canAutoInstall } = require('./update-policy.cjs')
 if (process.platform === 'darwin') process.env.PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', process.env.PATH || ''].join(path.delimiter)
 const exec = promisify(execFile)
@@ -16,10 +19,10 @@ let win, tray, quitting = false
 let config = { repos: [], updates: { autoDownload: true, autoInstall: false } }
 const jobs = new Map()
 let state = { history: [], update: 'idle', version: app.getVersion(), jobs: {} }
-const notify = () => { state.jobs = Object.fromEntries([...jobs].map(([key, job]) => [key, { running: job.running, busy: job.busy, message: job.message }])); updateTray(); if (win && !win.isDestroyed()) win.webContents.send('state', { ...state }) }
+const notify = () => { state.jobs = Object.fromEntries([...jobs].map(([key, job]) => [key, { running: job.running, busy: job.busy, message: job.message, cleanup: job.cleanup }])); updateTray(); if (win && !win.isDestroyed()) win.webContents.send('state', { ...state }) }
 const log = (repo, message) => { getJob(repo).message = message; state.history = [{ message, repo: repo.path, time: new Date().toISOString() }, ...state.history].slice(0, 100); notify() }
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json')
-let settingsStore
+let settingsStore, branchIndex
 let settingsWriting = 0, updatingSettings = false, downloadInProgress = false
 async function save() { settingsWriting++; try { return await settingsStore.save(config) } finally { settingsWriting-- } }
 async function git(folder, args) {
@@ -49,7 +52,7 @@ async function sync(repo) {
     } else message = await syncBranch(repo.path, repo.branch)
     job.syncResult = { message, time: new Date().toISOString() }; log(repo, message)
   } catch (error) { const message = `检查失败：${error.killed ? '连接超时。' : (error.stderr || error.message).trim()}`; job.syncResult = { message, time: new Date().toISOString() }; log(repo, message) }
-  finally { job.busy = false; job.syncing = false; notify() }
+  finally { job.busy = false; job.syncing = false; notify(); branchIndex?.refreshKnown(repo) }
 }
 const scheduler = createScheduler({ jobs, save, sync, log, notify })
 ipcMain.handle('initial', async () => ({ config, state, platform: process.platform }))
@@ -61,10 +64,68 @@ ipcMain.handle('choose', async () => {
   if (existing) return { repo: existing, branches: info.branches, config }
   const repo = { path: info.root, branch: [info.defaultBranch, 'main', 'master', info.branches[0]].find(b => info.branches.includes(b)), minutes: 15, enabled: false }
   config.repos.push(repo); await save(); log(repo, '仓库已添加，可以开始同步。')
+  branchIndex.refreshKnown(repo)
   return { repo, branches: info.branches, config }
 })
 ipcMain.handle('inspect', async (_event, folder) => inspect(getRepo(folder).path))
-ipcMain.handle('branches', async (_event, folder, base) => { const repo = getRepo(folder); return listBranches(repo.path, repo.branch, base) })
+ipcMain.handle('branches', async (_event, folder, base, force) => {
+  const repo = getRepo(folder)
+  if (typeof base !== 'string' || base.length > 1024) throw new Error('无效的对比基准。')
+  const result = branchIndex.snapshot(repo, base)
+  if (force || !result.data) branchIndex.refresh(repo, base)
+  return branchIndex.snapshot(repo, base)
+})
+ipcMain.handle('open-branch', async (_event, folder, remote, name) => {
+  const repo = getRepo(folder)
+  if (typeof remote !== 'string' || typeof name !== 'string' || !remote || remote.startsWith('-') || name.length > 1024) throw new Error('无效的远程分支。')
+  const remotes = (await git(repo.path, ['remote'])).split(/\r?\n/)
+  if (!remotes.includes(remote)) throw new Error('远程仓库不存在。')
+  await git(repo.path, ['show-ref', '--verify', '--quiet', `refs/remotes/${remote}/${name}`])
+  const url = branchUrl(await git(repo.path, ['remote', 'get-url', '--', remote]), name)
+  if (!url) throw new Error('暂不支持此远程仓库的网站链接（支持 GitHub 和 GitLab.com）。')
+  await shell.openExternal(url)
+})
+async function refreshCleanup(repo) {
+  const job = getJob(repo)
+  if (!repo.cleanupEnabled || job.busy || quitting) return
+  job.busy = true
+  job.cleanup = { ...job.cleanup, scanning: true, error: '' }; notify()
+  try { const result = await scanCleanup(repo.path, repo.branch); job.cleanup = { ...job.cleanup, ...result, scannedAt: Date.now(), scanning: false } }
+  catch (error) { job.cleanup = { ...job.cleanup, candidates: [], scannedAt: Date.now(), scanning: false, error: (error.stderr || error.message).trim() } }
+  finally { job.busy = false; notify() }
+}
+ipcMain.handle('cleanup-toggle', async (_event, folder, enabled) => {
+  const repo = getRepo(folder), job = getJob(repo)
+  if (typeof enabled !== 'boolean' || job.busy || job.pending) throw new Error('仓库正在处理任务，请稍候。')
+  const previous = repo.cleanupEnabled
+  job.pending = true; repo.cleanupEnabled = enabled
+  try { await save() } catch (error) { repo.cleanupEnabled = previous; throw error } finally { job.pending = false }
+  if (enabled) refreshCleanup(repo); else { job.cleanup = null; notify() }
+  return { ...repo }
+})
+ipcMain.handle('cleanup-refresh', async (_event, folder) => { const repo = getRepo(folder); if (!repo.cleanupEnabled) throw new Error('请先开启清理候选检查。'); await refreshCleanup(repo) })
+ipcMain.handle('cleanup-confirm', async (_event, folder, ids) => {
+  const repo = getRepo(folder), job = getJob(repo)
+  if (!repo.cleanupEnabled || job.busy || job.pending || !Array.isArray(ids) || !ids.length || ids.length > 100 || new Set(ids).size !== ids.length) throw new Error('选择无效或仓库正在处理任务。')
+  const candidates = ids.map(id => job.cleanup?.candidates?.find(item => item.id === id))
+  if (candidates.some(item => !item)) throw new Error('候选列表已变化，请刷新后重新选择。')
+  job.busy = true; notify()
+  try {
+    const detail = candidates.map(item => item.type === 'remote' ? `远程：${item.remote}/${item.name}` : `本地：${item.name}${item.worktree ? '；删除 worktree：' + item.worktree : ''}`).join('\n')
+    const result = await dialog.showMessageBox(win, { type: 'warning', title: '确认清理分支', message: `确定将以下 ${candidates.length} 项加入删除队列？`, detail: detail + '\n\n远程分支会从服务器删除，worktree 目录会被删除；执行前再次检查，无法保证可恢复。', buttons: ['取消', '确认加入队列'], defaultId: 0, cancelId: 0, noLink: true })
+    if (result.response !== 1) { job.busy = false; notify(); return false }
+    job.cleanup.queue = candidates.map(item => ({ ...item, status: '等待中' })); notify()
+    ;(async () => {
+      for (const item of job.cleanup.queue) {
+        item.status = '删除中'; notify()
+        try { await removeCandidate(repo.path, repo.branch, item); item.status = '已删除'; log(repo, `已清理${item.type === 'remote' ? '远程' : '本地'}分支：${item.remote ? item.remote + '/' : ''}${item.name}`) }
+        catch (error) { item.status = '失败'; item.error = (error.stderr || error.message).trim(); notify() }
+      }
+      job.busy = false; notify(); branchIndex.refreshKnown(repo); await refreshCleanup(repo)
+    })().catch(error => { job.busy = false; job.cleanup.error = error.message; notify() })
+    return true
+  } catch (error) { job.busy = false; notify(); throw error }
+})
 ipcMain.handle('changes', async (_event, folder) => listChanges(getRepo(folder).path))
 ipcMain.handle('change-content', async (_event, folder, file, side) => readPreview(getRepo(folder).path, file, side))
 ipcMain.handle('change-action', async (_event, folder, file, action) => {
@@ -155,6 +216,8 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
   app.whenReady().then(async () => {
     settingsStore = createSettingsStore(settingsPath())
     try { config = await settingsStore.load() } catch {}
+    branchIndex = createBranchIndex({ file: path.join(app.getPath('userData'), 'branch-index.json'), list: listBranches, publish: (folder, base, result) => { if (win && !win.isDestroyed()) win.webContents.send('branch-index', { folder, base, result }) } })
+    await branchIndex.load()
     win = new BrowserWindow({ width: 1060, height: 730, minWidth: 850, minHeight: 620, backgroundColor: '#111318', title: 'Branch Sync', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } })
     win.on('close', event => { if (!quitting) { event.preventDefault(); win.hide() } })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -166,6 +229,10 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
     tray.on('double-click', showWindow)
     await win.loadFile(path.join(__dirname, '../dist/index.html'))
     scheduler.restore(config.repos)
+    for (const repo of config.repos) branchIndex.refreshKnown(repo)
+    setInterval(() => { if (!quitting) for (const repo of config.repos) branchIndex.refreshKnown(repo) }, 15 * 60000).unref()
+    setInterval(() => { for (const repo of config.repos) if (repo.cleanupEnabled && Date.now() - (getJob(repo).cleanup?.scannedAt || 0) >= (repo.minutes || 15) * 60000) refreshCleanup(repo) }, 60000).unref()
+    for (const repo of config.repos) if (repo.cleanupEnabled) refreshCleanup(repo)
     setInterval(() => {
       if (canAutoInstall({ platform: process.platform, packaged: app.isPackaged, downloaded: state.update === 'downloaded', enabled: config.updates.autoInstall, windowVisible: win && !win.isDestroyed() && win.isVisible(), idleSeconds: powerMonitor.getSystemIdleTime(), jobs: jobs.values(), settingsWriting, quitting })) {
         quitting = true; autoUpdater.quitAndInstall(true, true)
