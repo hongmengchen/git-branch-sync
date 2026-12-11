@@ -32,6 +32,7 @@ async function listBranches(repo, configuredBranch, requestedBase = '') {
     else group.remotes.push(row)
   }
   const tasks = []
+  for (const row of locals) tasks.push({ creation: row })
   for (const row of rows) {
     if (base) tasks.push({ left: base.oid, right: row.oid, target: row, key: 'comparison' })
     else row.comparison = { error: '基准分支不存在' }
@@ -42,10 +43,17 @@ async function listBranches(repo, configuredBranch, requestedBase = '') {
     while (index < tasks.length) {
       const task = tasks[index++]
       try {
+        if (task.creation) {
+          const log = await git(repo, ['reflog', 'show', '--date=iso-strict', '--format=%gD%x00%gs', task.creation.ref])
+          const entry = log.split(/\r?\n/).map(line => line.split('\0')).find(([, message]) => /^branch: Created from /.test(message || ''))
+          const timestamp = entry?.[0]?.match(/@\{([^}]+)\}$/)?.[1]
+          task.creation.createdAt = timestamp && !Number.isNaN(Date.parse(timestamp)) ? timestamp : null
+          continue
+        }
         const result = (await git(repo, ['rev-list', '--left-right', '--count', `${task.left}...${task.right}`])).trim().split(/\s+/).map(Number)
         if (result.length !== 2 || result.some(n => !Number.isSafeInteger(n) || n < 0)) throw new Error('invalid count')
         task.target[task.key] = { behind: result[0], ahead: result[1] }
-      } catch { task.target[task.key] = { error: '无法比较提交' } }
+      } catch { if (task.creation) task.creation.createdAt = null; else task.target[task.key] = { error: '无法比较提交' } }
     }
   }
   await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, worker))
