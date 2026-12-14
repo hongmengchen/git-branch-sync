@@ -13,10 +13,10 @@ cleanup() {
 trap cleanup EXIT
 
 smoke() {
-  local app="$1" arch="$2" log="${RUNNER_TEMP:-/tmp}/branch-sync-$2-smoke.log"
+  local app="$1" arch="$2" log="${RUNNER_TEMP:-/tmp}/harness-desk-$2-smoke.log"
   local data
-  data=$(mktemp -d "${RUNNER_TEMP:-/tmp}/branch-sync-$2-data.XXXXXX")
-  BRANCH_SYNC_SMOKE_TEST=1 "$app/Contents/MacOS/Branch Sync" --user-data-dir="$data" > "$log" 2>&1 &
+  data=$(mktemp -d "${RUNNER_TEMP:-/tmp}/harness-desk-$2-data.XXXXXX")
+  BRANCH_SYNC_SMOKE_TEST=1 "$app/Contents/MacOS/Harness Desk" --user-data-dir="$data" > "$log" 2>&1 &
   smoke_pid=$!
   local ready=0
   for _ in {1..30}; do
@@ -36,7 +36,7 @@ verify_app() {
   local app="$1" expected_arch="$2" info helper_count=0 helper
   test -d "$app"
   test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = 'com.hongmengchen.branchsync'
-  test "$(lipo -archs "$app/Contents/MacOS/Branch Sync")" = "$expected_arch"
+  test "$(lipo -archs "$app/Contents/MacOS/Harness Desk")" = "$expected_arch"
   test -s "$app/Contents/Resources/app.asar"
   test -f "$app/Contents/Resources/app.asar.unpacked/sync.ps1"
   test -f "$app/Contents/Resources/app.asar.unpacked/electron/run-sync.ps1"
@@ -65,12 +65,12 @@ for architecture in arm64 x64; do
   expected_arch=$architecture
   [ "$architecture" != x64 ] || expected_arch=x86_64
   hdiutil verify "$dmg"
-  mount_dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/branch-sync-dmg.XXXXXX")
+  mount_dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/harness-desk-dmg.XXXXXX")
   hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$dmg" >/dev/null
-  app="$mount_dir/Branch Sync.app"
+  app="$mount_dir/Harness Desk.app"
   verify_app "$app" "$expected_arch"
   if [ "$mode" != '--smoke-only' ]; then
-    if [ "$architecture" = arm64 ]; then built='release/mac-arm64/Branch Sync.app'; else built='release/mac/Branch Sync.app'; fi
+    if [ "$architecture" = arm64 ]; then built='release/mac-arm64/Harness Desk.app'; else built='release/mac/Harness Desk.app'; fi
     verify_app "$built" "$expected_arch"
     diff -qr "$built" "$app"
   fi

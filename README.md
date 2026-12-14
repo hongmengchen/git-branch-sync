@@ -1,12 +1,18 @@
-# Branch Sync
+# Harness Desk
 
-Windows 和 macOS 桌面工具：定时检查远程更新，让本地 Git 主分支保持最新。
+Windows 和 macOS 桌面工具，用于查看本地编码会话和管理 Git 仓库。
 
 ## 安装
 
-从 [最新版本](https://github.com/hongmengchen/git-branch-sync/releases/latest) 下载适合你电脑的安装包：Windows x64 下载 `Branch-Sync-Setup`；macOS Apple 芯片下载 `mac-Apple-Silicon-arm64.dmg`，Intel 芯片下载 `mac-Intel-x64.dmg`，打开后将应用拖入 Applications。请先安装 Git 并配置远程仓库的凭据；macOS 可能需要安装 Xcode 命令行工具。Windows 安装包可能显示发布者未知。新的 macOS 构建使用免费的 Ad-hoc 签名保护应用完整性，但没有 Developer ID 身份签名或 Apple 公证；旧版安装包可能没有完整签名。macOS 首次打开仍可能被 Gatekeeper 拦截，请在确认安装包来源后查看「系统设置 > 隐私与安全性」中的提示，如果系统提供「仍要打开」选项可选择它；不同系统版本或管理策略的表现可能不同。
+从 [最新版本](https://github.com/hongmengchen/git-branch-sync/releases/latest) 下载适合你电脑的安装包：Windows x64 下载 `Harness-Desk-Setup`；macOS Apple 芯片下载 `mac-Apple-Silicon-arm64.dmg`，Intel 芯片下载 `mac-Intel-x64.dmg`，打开后将应用拖入 Applications。请先安装 Git 并配置远程仓库的凭据；macOS 可能需要安装 Xcode 命令行工具。Windows 安装包可能显示发布者未知。新的 macOS 构建使用免费的 Ad-hoc 签名保护应用完整性，但没有 Developer ID 身份签名或 Apple 公证；旧版安装包可能没有完整签名。macOS 首次打开仍可能被 Gatekeeper 拦截，请在确认安装包来源后查看「系统设置 > 隐私与安全性」中的提示，如果系统提供「仍要打开」选项可选择它；不同系统版本或管理策略的表现可能不同。
 
-## 使用
+## 本机会话
+
+打开左侧「本机会话」，查看已检测到的 Codex 和 Claude Code CLI 版本。用工作目录筛选项目，也可以按会话名称或路径搜索。选中会话后，可分页阅读用户消息、助手回复和可用的工具记录。没有名称时会显示官方接口提供的预览或摘要。附件以占位文字呈现。
+
+Codex 通过 [App Server](https://developers.openai.com/codex/app-server) 读取本地会话，包括已归档会话。Claude Code 通过 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript) 读取本地项目历史。应用会沿用启动环境中的 `CODEX_HOME` 和 `CLAUDE_CONFIG_DIR`。若 CLI 装在自定义位置，可从包含对应 CLI 的 `PATH` 环境启动应用。会话在本机只读查看，无需配置模型 API 密钥。
+
+## Git 仓库
 
 打开软件，添加 Git 仓库，分别选择目标分支与检查间隔，点击「开始定时同步」。可以添加多个仓库，各自独立运行；点击「立即检查」可手动检查选中的仓库。关闭窗口后程序仍在系统托盘运行：双击托盘图标或点击 macOS Dock 图标可打开窗口，托盘菜单可退出。退出程序或更新后重新打开，之前开启的定时同步会自动恢复；重启电脑后需先打开软件。
 

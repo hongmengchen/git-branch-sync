@@ -2,7 +2,9 @@ const { app, BrowserWindow, dialog, ipcMain, Tray, Menu, shell, nativeImage, pow
 const { autoUpdater } = require('electron-updater')
 const path = require('node:path')
 const { execFile } = require('node:child_process')
+const { mkdirSync } = require('node:fs')
 const { promisify } = require('node:util')
+const { pathToFileURL } = require('node:url')
 const { createSettingsStore } = require('./settings.cjs')
 const { listChanges, readPreview, prepareChange, applyChange, prepareTrashBatch, applyTrashBatch } = require('./changes.cjs')
 const { trayEntries } = require('./tray-status.cjs')
@@ -13,7 +15,15 @@ const { createBranchIndex } = require('./branch-index.cjs')
 const { branchUrl } = require('./branch-url.cjs')
 const { scanCleanup, removeCandidate } = require('./cleanup.cjs')
 const { canAutoInstall } = require('./update-policy.cjs')
+const { createHarnessHistory } = require('./harness-history.cjs')
 if (process.platform === 'darwin') process.env.PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', process.env.PATH || ''].join(path.delimiter)
+
+// Keep repository settings, the branch index and updater state across the product rename.
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  const userData = path.join(app.getPath('appData'), 'Branch Sync')
+  mkdirSync(userData, { recursive: true })
+  app.setPath('userData', userData)
+}
 const exec = promisify(execFile)
 let win, tray, quitting = false
 let config = { repos: [], updates: { autoDownload: true, autoInstall: false } }
@@ -55,6 +65,25 @@ async function sync(repo) {
   finally { job.busy = false; job.syncing = false; notify(); branchIndex?.refreshKnown(repo) }
 }
 const scheduler = createScheduler({ jobs, save, sync, log, notify })
+const harnessHistory = createHarnessHistory()
+const rendererFile = path.join(__dirname, '../dist/index.html')
+const rendererUrl = pathToFileURL(rendererFile).href
+
+function requireAppWindow(event) {
+  const frame = event.senderFrame
+  if (!win || win.isDestroyed() || event.sender !== win.webContents || !frame || frame.parent || frame.url !== rendererUrl) {
+    throw new Error('此页面无法读取本机会话。')
+  }
+}
+
+ipcMain.handle('harness-list', event => {
+  requireAppWindow(event)
+  return harnessHistory.list()
+})
+ipcMain.handle('harness-read', (event, provider, id, cursor) => {
+  requireAppWindow(event)
+  return harnessHistory.read(provider, id, cursor)
+})
 ipcMain.handle('initial', async () => ({ config, state, platform: process.platform }))
 ipcMain.handle('choose', async () => {
   const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: '选择 Git 仓库' })
@@ -209,7 +238,7 @@ function showWindow() { if (win && !win.isDestroyed()) { if (win.isMinimized()) 
 function updateTray() {
   if (!tray) return
   const entries = trayEntries(config.repos, jobs, showWindow)
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: '打开 Branch Sync', click: showWindow }, { type: 'separator' }, ...(entries.length ? entries : [{ label: '尚未添加仓库', enabled: false }]), { type: 'separator' }, { label: '退出', click: () => app.quit() }]))
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: `打开 ${app.getName()}`, click: showWindow }, { type: 'separator' }, ...(entries.length ? entries : [{ label: '尚未添加仓库', enabled: false }]), { type: 'separator' }, { label: '退出', click: () => app.quit() }]))
 }
 if (!app.requestSingleInstanceLock()) { app.quit() } else {
   app.on('second-instance', showWindow)
@@ -220,16 +249,17 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
     try { config = await settingsStore.load() } catch {}
     branchIndex = createBranchIndex({ file: path.join(app.getPath('userData'), 'branch-index.json'), list: listBranches, publish: (folder, base, result) => { if (win && !win.isDestroyed()) win.webContents.send('branch-index', { folder, base, result }) } })
     await branchIndex.load()
-    win = new BrowserWindow({ width: 1060, height: 730, minWidth: 850, minHeight: 620, backgroundColor: '#111318', title: 'Branch Sync', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } })
+    win = new BrowserWindow({ width: 1060, height: 730, minWidth: 850, minHeight: 620, backgroundColor: '#111318', title: app.getName(), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } })
     win.on('close', event => { if (!quitting) { event.preventDefault(); win.hide() } })
+    win.webContents.on('will-navigate', event => event.preventDefault())
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     const trayIcon = process.platform === 'darwin' ? nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png')).resize({ width: 18, height: 18 }) : path.join(__dirname, '../assets/icon.ico')
     tray = new Tray(trayIcon)
-    tray.setToolTip('Branch Sync')
+    tray.setToolTip(app.getName())
     updateTray()
     tray.on('click', () => tray.popUpContextMenu())
     tray.on('double-click', showWindow)
-    await win.loadFile(path.join(__dirname, '../dist/index.html'))
+    await win.loadFile(rendererFile)
     // CI needs proof that Electron reached the loaded window, not just that a
     // process exists (Gatekeeper can hold a process before its code runs).
     if (process.env.BRANCH_SYNC_SMOKE_TEST === '1') console.log('BRANCH_SYNC_WINDOW_LOADED')

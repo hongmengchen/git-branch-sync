@@ -1,0 +1,81 @@
+.settings-nav.session-nav { margin-top: 28px; }
+.session-nav + .nav-title { margin-top: 28px; }
+
+.harness-history {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.harness-overview { padding: 22px 26px 18px; }
+.harness-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.harness-heading h1 { margin: 0; font-size: 23px; }
+.harness-providers { display: flex; gap: 8px; margin-top: 16px; }
+.harness-provider {
+  min-width: 94px;
+  padding: 9px 12px;
+  border: 1px solid #393c48;
+  border-radius: 7px;
+  background: #191b22;
+  color: #e2e5ef;
+  text-align: left;
+}
+.harness-provider:hover { background: #232532; }
+.harness-provider[aria-pressed=true] { background: #302b47; border-color: #7464bb; }
+.harness-provider strong { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.harness-provider small { display: block; margin-top: 4px; color: #b1b5c4; font-size: 11px; }
+.harness-version { color: #c4bbed; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.harness-browser {
+  display: grid;
+  grid-template-columns: clamp(230px, 32%, 330px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid #30323d;
+}
+.session-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #17191f; border-right: 1px solid #30323d; }
+.session-filters { padding: 13px 14px; border-bottom: 1px solid #30323d; }
+.session-field { margin: 0; }
+.session-field .select-wrap { height: 34px; margin-top: 6px; }
+.session-search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; margin-top: 8px; border: 1px solid #393c48; border-radius: 7px; background: #15171d; color: #aeb2c1; }
+.session-search:focus-within { border-color: #a99afa; }
+.session-search input { min-width: 0; width: 100%; background: none; border: 0; outline: 0; color: #e6e8ef; font: inherit; font-weight: 400; }
+.session-list-scroll, .session-reader-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #484b58 transparent; }
+.session-empty { padding: 18px 15px; }
+.session-row {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid #292c35;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: #e6e8ef;
+  text-align: left;
+}
+.session-row:hover { background: #222430; }
+.session-row[aria-current=true] { border-left-color: #aa9afa; background: #2a263c; }
+.session-row:focus-visible { outline-offset: -3px; }
+.session-row strong, .session-row span, .session-row time { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-row strong { font-size: 12px; font-weight: 600; }
+.session-row span, .session-row time { margin-top: 4px; color: #aeb2c1; font-size: 11px; }
+
+.session-reader { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.session-reader-heading { padding: 16px 22px; border-bottom: 1px solid #30323d; }
+.session-reader-heading h2 { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.session-reader-heading p { margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.session-reader-scroll { padding: 16px 22px; }
+.session-reader-scroll:focus-visible { outline: 2px solid #938cff; outline-offset: -2px; }
+.session-placeholder { display: grid; place-content: center; justify-items: center; gap: 8px; color: #aaa1e8; }
+.session-message { padding: 11px 13px; margin-bottom: 11px; border: 1px solid #323440; border-radius: 8px; background: #191b23; }
+.session-message.user { background: #252236; border-color: #413b58; }
+.session-message.activity { padding: 2px 8px; margin-bottom: 5px; border: 0; background: none; color: #acafbf; }
+.session-message h3 { font-size: 11px; color: #c6baf2; margin: 0 0 6px; }
+.session-text, .session-message pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; user-select: text; }
+.session-text + .session-text { margin-top: 8px; }
+.session-message details { margin-top: 4px; }
+.session-message summary { cursor: pointer; font-size: 11px; overflow-wrap: anywhere; }
+.session-message pre { padding: 9px; margin-top: 6px; border-radius: 5px; background: #121419; color: #d6d8e3; font-size: 11px; }
+.session-reader-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 0; }
+.session-reader-notice .error { margin: 0; }

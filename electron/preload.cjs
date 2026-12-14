@@ -12,3 +12,8 @@ contextBridge.exposeInMainWorld('branchSync', {
   updateSettings: updates => ipcRenderer.invoke('update-settings', updates),
   onState: callback => { const listener = (_event, state) => callback(state); ipcRenderer.on('state', listener); return () => ipcRenderer.removeListener('state', listener) }
 })
+
+contextBridge.exposeInMainWorld('harnessHistory', {
+  list: () => ipcRenderer.invoke('harness-list'),
+  read: (provider, id, cursor) => ipcRenderer.invoke('harness-read', provider, id, cursor)
+})

@@ -1,8 +1,8 @@
 {
-  "name": "git-branch-sync",
-  "productName": "Branch Sync",
-  "version": "0.1.20",
-  "description": "Keep a local Git branch up to date safely",
+  "name": "harness-desk",
+  "productName": "Harness Desk",
+  "version": "0.1.21",
+  "description": "Browse local coding agent sessions and manage Git repositories",
   "author": "hongmengchen",
   "license": "MIT",
   "main": "electron/main.cjs",
@@ -16,6 +16,7 @@
     "dist:mac": "npm run build && electron-builder --mac dmg --arm64 --x64 --publish never"
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.346",
     "@monaco-editor/react": "^4.7.0",
     "electron-updater": "^6.8.3",
     "lucide-react": "^0.468.0",
@@ -32,7 +33,6 @@
   },
   "build": {
     "appId": "com.hongmengchen.branchsync",
-    "productName": "Branch Sync",
     "directories": {
       "output": "release"
     },
@@ -42,7 +42,8 @@
       "assets/icon.ico",
       "sync.ps1",
       "package.json",
-      "assets/icon.png"
+      "assets/icon.png",
+      "!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**"
     ],
     "asarUnpack": [
       "sync.ps1",
@@ -62,14 +63,14 @@
       "owner": "hongmengchen",
       "repo": "git-branch-sync"
     },
-    "artifactName": "Branch-Sync-Setup-${version}.${ext}",
+    "artifactName": "Harness-Desk-Setup-${version}.${ext}",
     "mac": {
       "target": [
         "dmg"
       ],
       "icon": "assets/icon-mac.png",
       "identity": "-",
-      "artifactName": "Branch-Sync-${version}-mac-${arch}.${ext}",
+      "artifactName": "Harness-Desk-${version}-mac-${arch}.${ext}",
       "hardenedRuntime": false,
       "preAutoEntitlements": false,
       "entitlements": "build/entitlements.mac.plist",
