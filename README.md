@@ -8,7 +8,7 @@ Windows 和 macOS 桌面工具，用于查看本地编码会话和管理 Git 仓
 
 ## 本机会话
 
-打开左侧「本机会话」，查看已检测到的 Codex 和 Claude Code CLI 版本。侧栏按有名称的项目分组，可以展开查看会话，也可以搜索项目、目录或会话。「其他工作目录」收纳尚未归入项目的会话。默认打开「仅用户和助手最终消息」，关闭开关可以查看工具调用、命令输出和可用的过程记录。附件以占位文字呈现。
+打开左侧「本机会话」，查看已检测到的 Codex 和 Claude Code CLI 版本。首屏只读取每种 Harness 最近的 24 条会话，点击「加载更早会话」继续读取。「最近会话」会在页面可见时刷新 Codex 的最新记录，切回窗口时也会刷新。下方按项目组织记录，「其他工作目录」收纳尚未归入项目的会话。可搜索项目、目录或会话名称。默认打开「仅用户和助手最终消息」，关闭开关可以查看工具调用、命令输出和可用的过程记录。附件以占位文字呈现。
 
 Codex 通过 [App Server](https://developers.openai.com/codex/app-server) 读取原生项目和会话，包括已归档会话。旧 Codex Desktop 会话的归属兼容读取本机桌面项目映射。Claude Code 通过 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript) 读取本地历史，同一项目根目录下的会话可以归入对应的命名项目。应用会沿用启动环境中的 `CODEX_HOME` 和 `CLAUDE_CONFIG_DIR`。若 CLI 装在自定义位置，可从包含对应 CLI 的 `PATH` 环境启动应用。会话在本机只读查看，无需配置模型 API 密钥。
 

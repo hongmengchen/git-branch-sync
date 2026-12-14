@@ -44,6 +44,11 @@
 .session-search input { min-width: 0; width: 100%; background: none; border: 0; outline: 0; color: #e6e8ef; font: inherit; font-weight: 400; }
 .session-list-scroll, .session-reader-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #484b58 transparent; }
 .session-empty { padding: 18px 15px; }
+.session-recent { margin: 0 7px 5px; padding: 10px 0 7px; border-bottom: 1px solid #30323d; }
+.session-recent h3 { margin: 0 0 5px 10px; color: #aeb2c1; font-size: 11px; }
+.session-recent .session-row { padding-left: 9px; }
+.session-load-more { padding: 12px 14px; }
+.session-load-more button { width: 100%; }
 .session-group { padding: 3px 7px; }
 .session-project { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 8px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #d0c7ea; text-align: left; }
 .session-project:hover { background: #232332; }

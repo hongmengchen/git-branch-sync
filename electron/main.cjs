@@ -80,6 +80,14 @@ ipcMain.handle('harness-list', event => {
   requireAppWindow(event)
   return harnessHistory.list()
 })
+ipcMain.handle('harness-recent', event => {
+  requireAppWindow(event)
+  return harnessHistory.recent()
+})
+ipcMain.handle('harness-more', (event, provider, cursor, search) => {
+  requireAppWindow(event)
+  return harnessHistory.more(provider, cursor, search)
+})
 ipcMain.handle('harness-read', (event, provider, id, cursor, finalOnly) => {
   requireAppWindow(event)
   return harnessHistory.read(provider, id, cursor, finalOnly === true)

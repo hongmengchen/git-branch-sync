@@ -1,6 +1,7 @@
 const { findHarness, listClaudeAgents } = require('./harness-cli.cjs')
-const { listCodexHistory, readCodexItems, readCodexTurns, readCodexState } = require('./codex-history.cjs')
+const { listCodexHistory, listCodexMore, listCodexRecent, readCodexItems, readCodexTurns, readCodexState } = require('./codex-history.cjs')
 const { createProjectIndex, readDesktopProjects, directoryKey } = require('./harness-projects.cjs')
+const { collectSessions } = require('./harness-pagination.cjs')
 
 const pageSize = 40
 const names = { codex: 'Codex', claude: 'Claude Code' }
@@ -134,12 +135,38 @@ async function readWorktree(git, directory) {
   }
 }
 
-function createHarnessHistory({ detect = findHarness, listCodex = listCodexHistory, readCodex = readCodexItems,
+function listClaudePage(sdk, cursor, match) {
+  return collectSessions(async (offset, limit) => {
+    const page = await sdk.listSessions({ offset, limit: limit + 1 })
+    return { sessions: page.slice(0, limit), cursor: page.length > limit ? offset + limit : null }
+  }, cursor, match)
+}
+
+function validCodexCursor(cursor) {
+  return cursor !== null && typeof cursor === 'object' && ['active', 'archived'].every(key => {
+    const value = cursor[key]
+    return value === null || value === false || (typeof value === 'string' && value.length > 0 && value.length <= 4096)
+  })
+}
+
+function createHarnessHistory({ detect = findHarness, listCodex = listCodexHistory,
+  moreCodex = listCodexMore, recentCodex = listCodexRecent, readCodex = readCodexItems,
   readTurns = readCodexTurns, codexState = readCodexState, claudeAgents = listClaudeAgents,
   desktopProjects = readDesktopProjects, git, loadClaude = () => import('@anthropic-ai/claude-agent-sdk') } = {}) {
   const catalogs = new Map()
   const worktrees = new Map()
+  let nativeProjects = []
+  let index = createProjectIndex()
   let refresh
+  let polling
+
+  function remember(provider, sessions) {
+    const known = catalogs.get(provider).sessions
+    return sessions.map(session => {
+      known.set(session.id, session)
+      return { ...session, projectId: index.projectFor(provider, session) }
+    }).sort((a, b) => b.updatedAt - a.updatedAt)
+  }
 
   function list() {
     if (refresh) return refresh
@@ -148,28 +175,59 @@ function createHarnessHistory({ detect = findHarness, listCodex = listCodexHisto
       if (!cli.version) return { id, name, status: 'unavailable', message: cli.error, sessions: [] }
       try {
         const codex = id === 'codex' ? await listCodex(cli.file) : null
-        const sessions = id === 'codex'
-          ? codex.threads.map(codexSession)
-          : (await (await loadClaude()).listSessions()).map(claudeSession)
-        sessions.sort((a, b) => b.updatedAt - a.updatedAt)
-        catalogs.set(id, { cli, sessions: new Map(sessions.map(session => [session.id, session])) })
-        return { id, name, status: 'ready', version: cli.version, sessions, projects: codex?.projects }
+        const page = codex ? { sessions: codex.threads.map(codexSession), cursor: codex.cursor }
+          : await listClaudePage(await loadClaude(), 0).then(result => ({ ...result, sessions: result.sessions.map(claudeSession) }))
+        catalogs.set(id, { cli, sessions: catalogs.get(id)?.sessions || new Map() })
+        return { id, name, status: 'ready', version: cli.version, ...page, projects: codex?.projects }
       } catch {
         return { id, name, status: 'error', version: cli.version, message: '无法读取会话。请刷新重试。', sessions: [] }
       }
     })
     const desktop = desktopProjects()
     refresh = Promise.all(loads).then(async providers => {
-      const index = createProjectIndex(providers.find(provider => provider.id === 'codex')?.projects, await desktop)
+      nativeProjects = providers.find(provider => provider.id === 'codex')?.projects || []
+      index = createProjectIndex(nativeProjects, await desktop)
       return {
         projects: index.projects,
         providers: providers.map(({ projects, sessions, ...provider }) => ({
           ...provider,
-          sessions: sessions.map(session => ({ ...session, projectId: index.projectFor(provider.id, session) }))
+          sessions: provider.status === 'ready' ? remember(provider.id, sessions) : sessions
         }))
       }
     }).finally(() => { refresh = null })
     return refresh
+  }
+
+  function recent() {
+    const catalog = catalogs.get('codex')
+    if (!catalog) return null
+    if (polling) return polling
+    polling = Promise.all([recentCodex(catalog.cli.file), desktopProjects()]).then(([page, desktop]) => {
+      index = createProjectIndex(nativeProjects, desktop)
+      return { projects: index.projects, sessions: remember('codex', page.sessions.map(codexSession)) }
+    }).finally(() => { polling = null })
+    return polling
+  }
+
+  async function more(provider, cursor, search = '') {
+    const catalog = catalogs.get(provider)
+    if (!catalog) throw new Error('Harness 暂不可用。请刷新重试。')
+    if (typeof search !== 'string' || search.length > 1000 || (cursor !== null && (provider === 'codex'
+      ? !validCodexCursor(cursor) : !Number.isSafeInteger(cursor) || cursor < 0))) {
+      throw new Error('无法识别会话查询。')
+    }
+    const query = search.trim().toLocaleLowerCase()
+    const normalize = provider === 'codex' ? codexSession : claudeSession
+    const projectNames = new Map(index.projects.map(project => [project.id, project.name]))
+    const match = query ? raw => {
+      const session = normalize(raw)
+      const project = projectNames.get(index.projectFor(provider, session)) || ''
+      return [session.title, session.workspace, project].some(text => text.toLocaleLowerCase().includes(query))
+    } : undefined
+    const page = provider === 'codex'
+      ? await moreCodex(catalog.cli.file, cursor, match)
+      : await listClaudePage(await loadClaude(), cursor ?? 0, match)
+    return { ...page, sessions: remember(provider, page.sessions.map(normalize)) }
   }
 
   function lookup(provider, id) {
@@ -255,7 +313,7 @@ function createHarnessHistory({ detect = findHarness, listCodex = listCodexHisto
     return { ...activity, turn, revision, worktree: await cached.value }
   }
 
-  return { list, read, inspect }
+  return { list, recent, more, read, inspect }
 }
 
 module.exports = { createHarnessHistory }

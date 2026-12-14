@@ -1,6 +1,8 @@
 const { createInterface } = require('node:readline')
 const { stat } = require('node:fs/promises')
+const { version } = require('../package.json')
 const { spawnHarness } = require('./harness-cli.cjs')
+const { collectSessions } = require('./harness-pagination.cjs')
 
 const listPageSize = 100
 const sourceKinds = ['cli', 'vscode', 'exec', 'appServer', 'unknown']
@@ -51,7 +53,7 @@ async function withAppServer(file, operation) {
 
   try {
     await call('initialize', {
-      clientInfo: { name: 'harness_desk', title: 'Harness Desk', version: '0.2.0' },
+      clientInfo: { name: 'harness_desk', title: 'Harness Desk', version },
       capabilities: { experimentalApi: true }
     })
     send({ method: 'initialized' })
@@ -80,17 +82,41 @@ async function pages(call, method, params) {
   return rows
 }
 
+function threadPage(call, archived, cursor, match) {
+  return collectSessions(async (next, limit) => {
+    const page = await call('thread/list', {
+      cursor: next, limit, sortKey: 'updated_at', modelProviders: [], sourceKinds, archived
+    })
+    const sessions = archived ? page.data.map(thread => ({ ...thread, archived: true })) : page.data
+    return { sessions, cursor: page.nextCursor }
+  }, cursor, match)
+}
+
 function listCodexHistory(file) {
   return withAppServer(file, async call => {
-    const filters = { sortKey: 'updated_at', modelProviders: [], sourceKinds }
-    const [projects, current, archived] = await Promise.all([
+    const [projects, recent] = await Promise.all([
       pages(call, 'project/list', {}).catch(() => []),
-      pages(call, 'thread/list', { ...filters, archived: false }),
-      pages(call, 'thread/list', { ...filters, archived: true })
+      threadPage(call, false, null)
     ])
-    const threads = new Map(current.map(thread => [thread.id, thread]))
-    for (const thread of archived) threads.set(thread.id, { ...thread, archived: true })
-    return { projects, threads: [...threads.values()] }
+    return { projects, threads: recent.sessions, cursor: { active: recent.cursor ?? false, archived: null } }
+  })
+}
+
+function listCodexRecent(file) {
+  return withAppServer(file, call => threadPage(call, false, null))
+}
+
+function listCodexMore(file, cursor, match) {
+  return withAppServer(file, async call => {
+    const empty = { sessions: [], cursor: null }
+    const [active, archived] = await Promise.all([
+      cursor?.active === false ? empty : threadPage(call, false, cursor?.active ?? null, match),
+      cursor?.archived === false ? empty : threadPage(call, true, cursor?.archived ?? null, match)
+    ])
+    const next = { active: active.cursor ?? false, archived: archived.cursor ?? false }
+    const sessions = new Map(active.sessions.map(thread => [thread.id, thread]))
+    for (const thread of archived.sessions) sessions.set(thread.id, thread)
+    return { sessions: [...sessions.values()], cursor: next.active || next.archived ? next : null }
   })
 }
 
@@ -146,4 +172,4 @@ function readCodexState(file, threadId) {
   })
 }
 
-module.exports = { listCodexHistory, readCodexItems, readCodexTurns, readCodexState }
+module.exports = { listCodexHistory, listCodexMore, listCodexRecent, readCodexItems, readCodexTurns, readCodexState }

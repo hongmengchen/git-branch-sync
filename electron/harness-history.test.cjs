@@ -140,3 +140,58 @@ test('reports linked Git worktrees and distinguishes live processes from histori
   assert.equal(claude.revision, '30:101')
   assert.deepEqual(claude.worktree, { linked: true, root: gotDir, branch: 'feature' })
 })
+
+test('starts with recent pages and refreshes new Codex sessions independently of history pagination', async () => {
+  const claudeCalls = []
+  const allClaude = Array.from({ length: 30 }, (_, i) => ({ sessionId: `claude-${i}`, summary: `Session ${i}`, lastModified: 2000 - i }))
+  const old = { id: 'old', name: 'Already listed', updatedAt: 100 }
+  const arriving = { id: 'new', name: 'Created after opening the list', updatedAt: 200 }
+  const archived = { id: 'archived', name: 'Archived session', updatedAt: 50, archived: true }
+  const codexCursor = { active: 'older', archived: null }
+  const history = createHarnessHistory({
+    detect,
+    desktopProjects: async () => ({}),
+    listCodex: async () => ({ projects: [], threads: [old], cursor: codexCursor }),
+    recentCodex: async () => ({ sessions: [arriving, old] }),
+    moreCodex: async (_file, cursor) => {
+      assert.deepEqual(cursor, codexCursor)
+      return { sessions: [archived], cursor: null }
+    },
+    readCodex: async (_file, id) => ({ items: [{ type: 'agentMessage', text: id }], cursor: null }),
+    loadClaude: async () => ({ listSessions: async ({ offset, limit }) => {
+      claudeCalls.push({ offset, limit })
+      return allClaude.slice(offset, offset + limit)
+    } })
+  })
+
+  const { providers: [codex, claude] } = await history.list()
+  assert.deepEqual(codex.sessions.map(session => session.id), ['old'])
+  assert.equal(claude.sessions.length, 24)
+  assert.deepEqual(claudeCalls, [{ offset: 0, limit: 25 }])
+  const recent = await history.recent()
+  assert.deepEqual(recent.sessions.map(session => session.id), ['new', 'old'])
+  assert.equal((await history.read('codex', 'new')).messages[0].blocks[0].text, 'new')
+  assert.equal((await history.more('codex', codex.cursor)).sessions[0].archived, true)
+  const older = await history.more('claude', claude.cursor)
+  assert.equal(older.sessions[0].id, 'claude-24')
+  assert.equal(older.cursor, null)
+})
+
+test('searches older records by project and returns the remaining cursor after a bounded scan', async () => {
+  const allClaude = Array.from({ length: 242 }, (_, i) => ({
+    sessionId: `session-${i}`, summary: `Session ${i}`, cwd: i === 241 ? 'C:\\infra\\services' : 'C:\\other', lastModified: 500 - i
+  }))
+  const history = createHarnessHistory({
+    detect,
+    desktopProjects: async () => ({}),
+    listCodex: async () => ({ projects: [{ id: 'infra', name: '基础设施', roots: [{ path: 'C:\\infra' }] }], threads: [] }),
+    loadClaude: async () => ({ listSessions: async ({ offset, limit }) => allClaude.slice(offset, offset + limit) })
+  })
+
+  await history.list()
+  const first = await history.more('claude', null, '基础设施')
+  assert.deepEqual(first, { sessions: [], cursor: 240 })
+  const second = await history.more('claude', first.cursor, '基础设施')
+  assert.deepEqual(second.sessions.map(session => session.id), ['session-241'])
+  assert.equal(second.cursor, null)
+})
