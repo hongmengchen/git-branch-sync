@@ -8,9 +8,11 @@ Windows 和 macOS 桌面工具，用于查看本地编码会话和管理 Git 仓
 
 ## 本机会话
 
-打开左侧「本机会话」，查看已检测到的 Codex 和 Claude Code CLI 版本。用工作目录筛选项目，也可以按会话名称或路径搜索。选中会话后，可分页阅读用户消息、助手回复和可用的工具记录。没有名称时会显示官方接口提供的预览或摘要。附件以占位文字呈现。
+打开左侧「本机会话」，查看已检测到的 Codex 和 Claude Code CLI 版本。侧栏按有名称的项目分组，可以展开查看会话，也可以搜索项目、目录或会话。「其他工作目录」收纳尚未归入项目的会话。默认打开「仅用户和助手最终消息」，关闭开关可以查看工具调用、命令输出和可用的过程记录。附件以占位文字呈现。
 
-Codex 通过 [App Server](https://developers.openai.com/codex/app-server) 读取本地会话，包括已归档会话。Claude Code 通过 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript) 读取本地项目历史。应用会沿用启动环境中的 `CODEX_HOME` 和 `CLAUDE_CONFIG_DIR`。若 CLI 装在自定义位置，可从包含对应 CLI 的 `PATH` 环境启动应用。会话在本机只读查看，无需配置模型 API 密钥。
+Codex 通过 [App Server](https://developers.openai.com/codex/app-server) 读取原生项目和会话，包括已归档会话。旧 Codex Desktop 会话的归属兼容读取本机桌面项目映射。Claude Code 通过 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript) 读取本地历史，同一项目根目录下的会话可以归入对应的命名项目。应用会沿用启动环境中的 `CODEX_HOME` 和 `CLAUDE_CONFIG_DIR`。若 CLI 装在自定义位置，可从包含对应 CLI 的 `PATH` 环境启动应用。会话在本机只读查看，无需配置模型 API 密钥。
+
+选中会话后，状态约每 6 秒更新一次。「会话详情」通过 Git 检查会话目录是主工作树还是关联 worktree，并显示当前分支。Claude Code 的会话及关联进程状态来自 [`claude agents --json --all`](https://code.claude.com/docs/en/agent-view#read-session-state-from-a-script)。Codex 的实时状态由持有线程的 App Server 提供，当前连接无法观察其他客户端的进程时显示「实时状态未知」，已落盘的历史更新仍可识别。进程状态与最近一轮结果分别显示。
 
 ## Git 仓库
 

@@ -65,7 +65,7 @@ async function sync(repo) {
   finally { job.busy = false; job.syncing = false; notify(); branchIndex?.refreshKnown(repo) }
 }
 const scheduler = createScheduler({ jobs, save, sync, log, notify })
-const harnessHistory = createHarnessHistory()
+const harnessHistory = createHarnessHistory({ git })
 const rendererFile = path.join(__dirname, '../dist/index.html')
 const rendererUrl = pathToFileURL(rendererFile).href
 
@@ -80,9 +80,13 @@ ipcMain.handle('harness-list', event => {
   requireAppWindow(event)
   return harnessHistory.list()
 })
-ipcMain.handle('harness-read', (event, provider, id, cursor) => {
+ipcMain.handle('harness-read', (event, provider, id, cursor, finalOnly) => {
   requireAppWindow(event)
-  return harnessHistory.read(provider, id, cursor)
+  return harnessHistory.read(provider, id, cursor, finalOnly === true)
+})
+ipcMain.handle('harness-inspect', (event, provider, id) => {
+  requireAppWindow(event)
+  return harnessHistory.inspect(provider, id)
 })
 ipcMain.handle('initial', async () => ({ config, state, platform: process.platform }))
 ipcMain.handle('choose', async () => {
@@ -249,11 +253,12 @@ if (!app.requestSingleInstanceLock()) { app.quit() } else {
     try { config = await settingsStore.load() } catch {}
     branchIndex = createBranchIndex({ file: path.join(app.getPath('userData'), 'branch-index.json'), list: listBranches, publish: (folder, base, result) => { if (win && !win.isDestroyed()) win.webContents.send('branch-index', { folder, base, result }) } })
     await branchIndex.load()
-    win = new BrowserWindow({ width: 1060, height: 730, minWidth: 850, minHeight: 620, backgroundColor: '#111318', title: app.getName(), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } })
+    const icon = path.join(__dirname, '../assets/icon.ico')
+    win = new BrowserWindow({ width: 1060, height: 730, minWidth: 850, minHeight: 620, backgroundColor: '#111318', title: app.getName(), icon, autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } })
     win.on('close', event => { if (!quitting) { event.preventDefault(); win.hide() } })
     win.webContents.on('will-navigate', event => event.preventDefault())
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    const trayIcon = process.platform === 'darwin' ? nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png')).resize({ width: 18, height: 18 }) : path.join(__dirname, '../assets/icon.ico')
+    const trayIcon = process.platform === 'darwin' ? nativeImage.createFromPath(path.join(__dirname, '../assets/trayTemplate.png')) : icon
     tray = new Tray(trayIcon)
     tray.setToolTip(app.getName())
     updateTray()

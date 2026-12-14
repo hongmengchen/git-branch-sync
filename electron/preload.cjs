@@ -15,5 +15,6 @@ contextBridge.exposeInMainWorld('branchSync', {
 
 contextBridge.exposeInMainWorld('harnessHistory', {
   list: () => ipcRenderer.invoke('harness-list'),
-  read: (provider, id, cursor) => ipcRenderer.invoke('harness-read', provider, id, cursor)
+  read: (provider, id, cursor, finalOnly) => ipcRenderer.invoke('harness-read', provider, id, cursor, finalOnly),
+  inspect: (provider, id) => ipcRenderer.invoke('harness-inspect', provider, id)
 })

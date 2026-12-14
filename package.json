@@ -1,7 +1,7 @@
 {
   "name": "harness-desk",
   "productName": "Harness Desk",
-  "version": "0.1.21",
+  "version": "0.2.0",
   "description": "Browse local coding agent sessions and manage Git repositories",
   "author": "hongmengchen",
   "license": "MIT",
@@ -40,6 +40,8 @@
       "dist/**/*",
       "electron/**/*",
       "assets/icon.ico",
+      "assets/trayTemplate.png",
+      "assets/trayTemplate@2x.png",
       "sync.ps1",
       "package.json",
       "assets/icon.png",
@@ -51,7 +53,7 @@
     ],
     "win": {
       "target": "nsis",
-      "signAndEditExecutable": false,
+      "signExecutable": false,
       "icon": "assets/icon.ico"
     },
     "nsis": {

@@ -6,6 +6,7 @@ import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import * as pdfjs from 'pdfjs-dist'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import brandIcon from '../assets/icon.png'
 import './style.css'
 import { HarnessHistory } from './harness-history.jsx'
 
@@ -177,7 +178,7 @@ function App() {
   const repoPage = page === 'sync' || page === 'branches'
   return <div className="shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-icon"><GitBranch size={20}/></div><span>Harness Desk</span></div>
+      <div className="brand"><img className="brand-logo" src={brandIcon} alt=""/><span>Harness Desk</span></div>
       <button className={'settings-nav session-nav' + (page === 'sessions' ? ' selected' : '')} aria-current={page === 'sessions' ? 'page' : undefined} onClick={() => setPage('sessions')}><MessagesSquare size={16}/>本机会话</button>
       <div className="nav-title"><span>仓库</span><span>{repos.length}</span></div>
       <nav className="repo-nav" aria-label="仓库列表">

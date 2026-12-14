@@ -5,13 +5,18 @@ const { homedir } = require('node:os')
 const path = require('node:path')
 
 const windows = process.platform === 'win32'
+const commands = {
+  version: ['--version'],
+  server: ['app-server'],
+  agents: ['agents', '--json', '--all']
+}
 
 function spawnHarness(file, action, stdio) {
   const options = { cwd: homedir(), windowsHide: true, stdio }
-  const args = action === 'version' ? ['--version'] : ['app-server']
+  const args = commands[action]
   if (windows && /\.(cmd|bat)$/i.test(file)) {
     // Only fixed commands reach cmd.exe. The discovered path is passed separately.
-    return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/v:off', '/c', `""%HARNESS_DESK_CLI%" ${args[0]}"`], {
+    return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/v:off', '/c', `""%HARNESS_DESK_CLI%" ${args.join(' ')}"`], {
       ...options,
       windowsVerbatimArguments: true,
       env: { ...process.env, HARNESS_DESK_CLI: file }
@@ -20,25 +25,42 @@ function spawnHarness(file, action, stdio) {
   return spawn(file, args, options)
 }
 
-function readVersion(file) {
+function readOutput(file, action, limit) {
   return new Promise((resolve, reject) => {
-    const child = spawnHarness(file, 'version', ['ignore', 'pipe', 'ignore'])
+    const child = spawnHarness(file, action, ['ignore', 'pipe', 'ignore'])
     let output = ''
-    const timeout = setTimeout(() => {
+    function fail(error) {
+      clearTimeout(timeout)
       child.kill()
-      reject(new Error('版本检测超时。'))
+      reject(error)
+    }
+    const timeout = setTimeout(() => {
+      fail(new Error('读取 Harness CLI 超时。'))
     }, 8000)
     child.stdout.setEncoding('utf8').on('data', chunk => {
-      if (output.length < 4096) output += chunk
+      if (output.length + chunk.length > limit) fail(new Error('Harness CLI 返回的数据过大。'))
+      else output += chunk
     })
     child.once('error', error => { clearTimeout(timeout); reject(error) })
     child.once('close', code => {
       clearTimeout(timeout)
-      const version = output.match(/\bv?(\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[\w.]+)?)\b/)?.[1]
-      if (code === 0 && version) resolve(version)
-      else reject(new Error('无法识别 CLI 版本。'))
+      if (code === 0) resolve(output)
+      else reject(new Error('无法读取 Harness CLI。'))
     })
   })
+}
+
+async function readVersion(file) {
+  const output = await readOutput(file, 'version', 4096)
+  const version = output.match(/\bv?(\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[\w.]+)?)\b/)?.[1]
+  if (!version) throw new Error('无法识别 CLI 版本。')
+  return version
+}
+
+async function listClaudeAgents(file) {
+  const sessions = JSON.parse(await readOutput(file, 'agents', 4 * 1024 * 1024))
+  if (!Array.isArray(sessions)) throw new Error('无法识别 Claude Code 会话状态。')
+  return sessions
 }
 
 async function findHarness(command) {
@@ -65,4 +87,4 @@ async function findHarness(command) {
   return { error: found ? '已找到 CLI，但无法读取版本。' : '未检测到 CLI。' }
 }
 
-module.exports = { findHarness, spawnHarness }
+module.exports = { findHarness, spawnHarness, listClaudeAgents }
