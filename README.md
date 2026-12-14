@@ -8,11 +8,11 @@ Windows 和 macOS 桌面工具，用于查看本地编码会话和管理 Git 仓
 
 ## 本机会话
 
-打开左侧「本机会话」，查看已检测到的 Codex 和 Claude Code CLI 版本。首屏只读取每种 Harness 最近的 24 条会话，点击「加载更早会话」继续读取。「最近会话」会在页面可见时刷新 Codex 的最新记录，切回窗口时也会刷新。下方按项目组织记录，「其他工作目录」收纳尚未归入项目的会话。可搜索项目、目录或会话名称。默认打开「仅用户和助手最终消息」，关闭开关可以查看工具调用、命令输出和可用的过程记录。附件以占位文字呈现。
+打开左侧「本机会话」，可按 Harness 筛选，或搜索项目、目录和会话名称。首屏只读取每种 Harness 最近的 24 条会话，点击「加载更早会话」继续读取。「最近会话」会在页面可见时刷新 Codex 的最新记录，切回窗口时也会刷新。下方按项目组织记录，「其他工作目录」收纳尚未归入项目的会话。右侧默认查看「最终消息」，切换到「完整记录」可以展开过程更新、工具调用和文件变更。回复中的列表、代码块和表格按 Markdown 显示，附件以占位文字呈现。
 
 Codex 通过 [App Server](https://developers.openai.com/codex/app-server) 读取原生项目和会话，包括已归档会话。旧 Codex Desktop 会话的归属兼容读取本机桌面项目映射。Claude Code 通过 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript) 读取本地历史，同一项目根目录下的会话可以归入对应的命名项目。应用会沿用启动环境中的 `CODEX_HOME` 和 `CLAUDE_CONFIG_DIR`。若 CLI 装在自定义位置，可从包含对应 CLI 的 `PATH` 环境启动应用。会话在本机只读查看，无需配置模型 API 密钥。
 
-选中会话后，状态约每 6 秒更新一次。「会话详情」通过 Git 检查会话目录是主工作树还是关联 worktree，并显示当前分支。Claude Code 的会话及关联进程状态来自 [`claude agents --json --all`](https://code.claude.com/docs/en/agent-view#read-session-state-from-a-script)。Codex 的实时状态由持有线程的 App Server 提供，当前连接无法观察其他客户端的进程时显示「实时状态未知」，已落盘的历史更新仍可识别。进程状态与最近一轮结果分别显示。
+会话标题下方显示 Git 主工作树或关联 worktree 的当前分支，点击分支名即可复制。分离 HEAD 时可复制完整提交哈希。工作目录不可用时，如果 Harness 留存了分支，会标为「会话记录分支」。「详情」里可以查看会话目录、工作树路径和状态。Claude Code 的会话及关联进程状态来自 [`claude agents --json --all`](https://code.claude.com/docs/en/agent-view#read-session-state-from-a-script)。Codex 的实时状态由持有线程的 App Server 提供，当前连接无法观察其他客户端的进程时显示「实时状态未知」，已落盘的历史更新仍可识别。状态约每 6 秒更新一次。
 
 ## Git 仓库
 

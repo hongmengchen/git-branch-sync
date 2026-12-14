@@ -5,6 +5,7 @@ const { collectSessions } = require('./harness-pagination.cjs')
 
 const pageSize = 40
 const names = { codex: 'Codex', claude: 'Claude Code' }
+const claudeFinalReasons = ['end_turn', 'stop_sequence', 'max_tokens', 'refusal']
 
 function title(name, preview) {
   if (name?.trim()) return name.trim()
@@ -18,6 +19,7 @@ function codexSession(thread) {
     title: title(thread.name, thread.preview),
     workspace: thread.cwd || '',
     nativeProject: thread.projectId || null,
+    recordedBranch: thread.gitInfo?.branch || undefined,
     updatedAt: thread.updatedAt * 1000,
     archived: thread.archived
   }
@@ -28,6 +30,7 @@ function claudeSession(session) {
     id: session.sessionId,
     title: title(session.customTitle || session.summary, session.firstPrompt),
     workspace: session.cwd || '',
+    recordedBranch: session.gitBranch || undefined,
     updatedAt: session.lastModified
   }
 }
@@ -65,10 +68,16 @@ function contentBlocks(content) {
 function codexMessage(item) {
   switch (item.type) {
     case 'userMessage': return { role: 'user', blocks: contentBlocks(item.content) }
-    case 'agentMessage': return { role: 'assistant', blocks: [{ text: item.text }] }
+    case 'agentMessage':
+      return item.phase && item.phase !== 'final_answer'
+        ? { role: 'activity', blocks: [{ text: item.text }] }
+        : { role: 'assistant', blocks: [{ text: item.text }] }
     case 'plan': return { role: 'activity', blocks: [{ label: '计划', text: item.text }] }
     case 'reasoning': return { role: 'activity', blocks: [{ label: '推理摘要', text: item.summary?.join('\n\n') }] }
     case 'commandExecution': return { role: 'activity', blocks: [{ label: '命令', text: [item.command, item.aggregatedOutput].filter(Boolean).join('\n\n') }] }
+    case 'fileChange': return { role: 'activity', blocks: (item.changes || []).map(change => ({
+      label: change.path || '文件变更', text: change.diff, kind: 'diff'
+    })) }
     default: {
       const { id, type, ...fields } = item
       return { role: 'activity', blocks: [{ label: item.tool || type, text: details(fields) }] }
@@ -76,10 +85,20 @@ function codexMessage(item) {
   }
 }
 
-function claudeMessage(entry) {
+function claudeMessages(entry) {
   const message = entry.message
-  if (entry.type === 'system') return { role: 'activity', blocks: [{ label: '系统记录', text: details(message) }] }
-  return { role: entry.type, blocks: contentBlocks(message?.content ?? message) }
+  if (entry.type === 'system') return [{ role: 'activity', blocks: [{ label: '系统记录', text: details(message) }] }]
+  const blocks = contentBlocks(message?.content ?? message)
+  if (entry.parent_tool_use_id || entry.parent_agent_id || (entry.type === 'assistant' && message?.stop_reason && !claudeFinalReasons.includes(message.stop_reason))) {
+    return [{ role: 'activity', blocks }]
+  }
+  const result = []
+  for (const block of blocks) {
+    const role = block.label ? 'activity' : entry.type
+    if (result.at(-1)?.role === role) result.at(-1).blocks.push(block)
+    else result.push({ role, blocks: [block] })
+  }
+  return result
 }
 
 function userBlocks(content) {
@@ -108,7 +127,7 @@ function finalCodexMessages(turn) {
 function finalClaudeMessage(entry) {
   if (entry.parent_tool_use_id || entry.parent_agent_id) return null
   const message = entry.message
-  if (entry.type !== 'user' && !(entry.type === 'assistant' && ['end_turn', 'stop_sequence', 'max_tokens', 'refusal'].includes(message?.stop_reason))) return null
+  if (entry.type !== 'user' && !(entry.type === 'assistant' && claudeFinalReasons.includes(message?.stop_reason))) return null
   const content = message?.content ?? message
   const blocks = entry.type === 'user' ? userBlocks(content) : contentBlocks(content).filter(block => !block.label && !!block.text)
   return blocks.length ? { role: entry.type, blocks } : null
@@ -128,8 +147,10 @@ async function readWorktree(git, directory) {
     const output = await git(directory, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir'])
     const [root, gitDir, commonDir] = output.split(/\r?\n/)
     if (!root || !gitDir || !commonDir) return null
-    const branch = await git(directory, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '')
-    return { root, branch, linked: directoryKey(gitDir) !== directoryKey(commonDir) }
+    const head = await git(directory, ['symbolic-ref', '--quiet', 'HEAD']).catch(() => '')
+    const branch = head.startsWith('refs/heads/') ? head.slice('refs/heads/'.length) : ''
+    const commit = branch ? undefined : await git(directory, ['rev-parse', '--verify', 'HEAD']).catch(() => '')
+    return { root, branch, ...(commit && { commit }), linked: directoryKey(gitDir) !== directoryKey(commonDir) }
   } catch {
     return null
   }
@@ -271,7 +292,7 @@ function createHarnessHistory({ detect = findHarness, listCodex = listCodexHisto
     }
     const page = await sdk.getSessionMessages(id, { dir, offset, limit: pageSize + 1, includeSystemMessages: true })
     return {
-      messages: page.slice(0, pageSize).map(claudeMessage),
+      messages: page.slice(0, pageSize).flatMap(claudeMessages),
       cursor: page.length > pageSize ? offset + pageSize : null
     }
   }
@@ -279,6 +300,7 @@ function createHarnessHistory({ detect = findHarness, listCodex = listCodexHisto
   async function inspect(provider, id) {
     const { catalog, session } = lookup(provider, id)
     let directory = session.workspace
+    let recordedBranch = session.recordedBranch
     let activity = { live: 'unknown', process: null }
     let revision = null
     let turn = null
@@ -286,6 +308,7 @@ function createHarnessHistory({ detect = findHarness, listCodex = listCodexHisto
       const observed = await codexState(catalog.cli.file, id).catch(() => null)
       if (observed) {
         directory = observed.cwd || directory
+        recordedBranch = observed.recordedBranch || recordedBranch
         const status = observed.status?.type
         const waiting = observed.status?.activeFlags?.some(flag => flag === 'waitingOnApproval' || flag === 'waitingOnUserInput')
         activity = { live: status === 'active' ? (waiting ? 'waiting' : 'working') : status === 'idle' ? 'idle' : status === 'systemError' ? 'failed' : 'unknown', process: null }
@@ -301,16 +324,19 @@ function createHarnessHistory({ detect = findHarness, listCodex = listCodexHisto
       directory = agent?.cwd || directory
       activity = claudeActivity(agent)
       turn = ({ done: 'completed', failed: 'failed', stopped: 'stopped' })[agent?.state] || null
-      if (info) revision = `${info.fileSize ?? ''}:${info.lastModified}`
+      if (info) {
+        recordedBranch = info.gitBranch || recordedBranch
+        revision = `${info.fileSize ?? ''}:${info.lastModified}`
+      }
     }
-    if (!directory) return { ...activity, turn, revision, worktree: null }
+    if (!directory) return { ...activity, turn, revision, recordedBranch, worktree: null }
     let cached = worktrees.get(directory)
     if (!cached || cached.expires < Date.now()) {
       cached = { expires: Date.now() + 30000, value: readWorktree(git, directory) }
       if (worktrees.size >= 200) worktrees.delete(worktrees.keys().next().value)
       worktrees.set(directory, cached)
     }
-    return { ...activity, turn, revision, worktree: await cached.value }
+    return { ...activity, turn, revision, recordedBranch, worktree: await cached.value }
   }
 
   return { list, recent, more, read, inspect }

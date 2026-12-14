@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Folder, FolderOpen, GitBranch, MessagesSquare, RefreshCw, Search } from 'lucide-react'
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Archive, ChevronDown, ChevronRight, Folder, FolderOpen, GitBranch, MessagesSquare, RefreshCw, Search } from 'lucide-react'
 import './harness-history.css'
 
 const api = window.harnessHistory
-const roleLabels = { user: '用户', assistant: '助手', activity: '活动' }
+const Transcript = lazy(() => import('./session-transcript.jsx'))
 const liveLabels = { working: '处理中', waiting: '等待操作', idle: '空闲', done: '本轮已完成', failed: '报错', stopped: '已停止', unknown: '实时状态未知' }
 const turnLabels = { completed: '最近一轮已完成', failed: '最近一轮有错误', stopped: '最近一轮已停止', interrupted: '历史记录未确认结束', inProgress: '最近一轮有进行中记录' }
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' })
@@ -23,48 +23,26 @@ function ipcMessage(error) {
   return error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
 }
 
-function Transcript({ session, finalOnly }) {
-  const [request, setRequest] = useState({ cursor: null })
-  const [next, setNext] = useState(null)
-  const [messages, setMessages] = useState([])
-  const [busy, setBusy] = useState(true)
-  const [error, setError] = useState('')
+function CopyRef({ value, label = value }) {
+  const [feedback, setFeedback] = useState('')
+  const timer = useRef(null)
+  useEffect(() => () => clearTimeout(timer.current), [])
 
-  useEffect(() => {
-    let active = true
-    api.read(session.provider, session.id, request.cursor, finalOnly).then(page => {
-      if (!active) return
-      setMessages(previous => request.cursor === null ? page.messages : [...previous, ...page.messages])
-      setNext(page.cursor === request.cursor ? null : page.cursor)
-    }).catch(failure => {
-      if (active) setError(ipcMessage(failure))
-    }).finally(() => { if (active) setBusy(false) })
-    return () => { active = false }
-  }, [session.provider, session.id, request, finalOnly])
-
-  function load(cursor) {
-    setBusy(true)
-    setError('')
-    setRequest({ cursor })
+  async function copy() {
+    clearTimeout(timer.current)
+    try {
+      await api.copyRef(value)
+      setFeedback('已复制')
+    } catch {
+      setFeedback('复制失败')
+    }
+    timer.current = setTimeout(() => setFeedback(''), 2200)
   }
 
-  const hasContent = messages.some(message => message.blocks.some(block => block.text || block.label))
-  return <div className="session-reader-scroll" tabIndex={0} aria-label="会话消息" aria-busy={busy}>
-      {messages.map((message, index) => {
-        const blocks = message.blocks.filter(block => block.text || block.label)
-        if (!blocks.length) return null
-        return <article className={`session-message ${message.role}`} key={index}>
-          {message.role !== 'activity' && <h3>{roleLabels[message.role]}</h3>}
-          {blocks.map((block, blockIndex) => block.label
-            ? <details key={blockIndex}><summary>{block.label}</summary>{block.text && <pre>{block.text}</pre>}</details>
-            : <div className="session-text" key={blockIndex}>{block.text}</div>)}
-        </article>
-      })}
-      {error && <div className="session-reader-notice"><p className="error" role="alert">{error}</p><button className="secondary" onClick={() => load(request.cursor)}>重试</button></div>}
-      {busy && <p className="session-reader-notice" role="status">正在读取会话内容…</p>}
-      {!busy && !error && next !== null && <div className="session-reader-notice"><button className="secondary" onClick={() => load(next)}>加载后续消息 <ChevronDown size={14}/></button></div>}
-      {!busy && !error && next === null && !hasContent && <p className="session-reader-notice">{finalOnly ? '这段会话暂无已确认的最终消息。' : '这段会话暂无可显示的内容。'}</p>}
-  </div>
+  return <span className="session-ref">
+    <button type="button" className="session-ref-value" onClick={copy} title={`点击复制 ${value}`} aria-label={`复制 ${value}`}><code>{label}</code></button>
+    <span className="session-copy-feedback" role="status">{feedback}</span>
+  </span>
 }
 
 function SessionReader({ session, finalOnly, onModeChange }) {
@@ -109,34 +87,49 @@ function SessionReader({ session, finalOnly, onModeChange }) {
 
   const process = observed?.process
   const worktree = observed?.worktree
+  const recorded = observed?.recordedBranch || session.recordedBranch
+  const currentRef = worktree?.branch || worktree?.commit
+  const ref = currentRef || recorded
+  const shortRef = worktree?.commit && !worktree.branch ? worktree.commit.slice(0, 12) : ref
+  const worktreeLabel = ref && !currentRef ? '会话记录分支' : worktree?.linked ? 'Git worktree' : 'Git 主工作树'
   const updating = observed && Date.now() - lastActivity < 15000
   return <section className="session-reader" aria-label="会话内容">
     <div className="session-reader-heading">
-      <h2>{session.title}</h2>
-      <p title={session.workspace}>{session.providerName} · {session.workspace || '未知工作目录'}</p>
-      <div className="session-status-row">
+      <div className="session-reader-title"><h2 title={session.title}>{session.title}</h2>
         <span className="session-live" data-status={observed?.live}>
           <i className="dot"/>{liveLabels[observed?.live] || (inspectionFailed ? '状态暂不可用' : '正在读取状态…')}
         </span>
-        {updating && <span className="session-live">历史记录有更新</span>}
-        {worktree?.linked && <span className="session-live" title={worktree.root}><GitBranch size={13}/>Git worktree</span>}
+      </div>
+      <div className="session-reader-context">
+        <span className="session-source"><i className="session-source-dot" data-provider={session.provider}/>{session.providerName}</span>
+        {(ref || worktree) && <div className="session-worktree" title={worktree?.root || session.workspace}>
+          <GitBranch size={14}/><span>{worktreeLabel}</span>
+          {worktree?.commit && !worktree.branch && <span>分离 HEAD</span>}
+          {ref && <CopyRef key={ref} value={ref} label={shortRef}/>}
+        </div>}
         {process?.kind === 'background' && <span className="session-live">{process.alive ? '后台进程运行中' : '后台会话 · 进程未运行'}</span>}
       </div>
-      {observed && <details className="session-details">
-        <summary>会话详情</summary>
-        <dl>
-          <dt>实时状态</dt><dd>{liveLabels[observed.live]}{process?.waitingFor && ` · ${process.waitingFor}`}</dd>
-          {turnLabels[observed.turn] && <><dt>最近一轮</dt><dd>{turnLabels[observed.turn]}</dd></>}
-          <dt>工作目录</dt><dd>{worktree ? `${worktree.linked ? '关联 worktree' : '主工作树'}${worktree.branch ? ` · ${worktree.branch}` : ' · 分离 HEAD'} · ${worktree.root}` : '暂无可验证的 Git 工作树'}</dd>
-          <dt>进程</dt><dd>{process ? `${process.kind === 'background' ? '后台会话' : '交互会话'} · ${process.alive ? '运行中' : '未运行'}` : '暂无可关联的进程信息'}</dd>
-        </dl>
-      </details>}
+      <div className="session-reader-controls">
+        <div className="session-view-options" role="group" aria-label="会话消息范围">
+          <button type="button" aria-pressed={finalOnly} onClick={() => onModeChange(true)}>最终消息</button>
+          <button type="button" aria-pressed={!finalOnly} onClick={() => onModeChange(false)}>完整记录</button>
+        </div>
+        {changed && <button className="session-updated" title={updating ? '历史记录有更新' : undefined} onClick={() => { setChanged(false); setTranscriptVersion(value => value + 1) }}><RefreshCw size={13}/>查看新增记录</button>}
+        <details className="session-details">
+          <summary>详情<ChevronDown size={13}/></summary>
+          <dl>
+            <dt>会话目录</dt><dd>{session.workspace || '未知工作目录'}</dd>
+            {worktree && <><dt>工作树</dt><dd>{worktree.root}</dd></>}
+            {recorded && recorded !== worktree?.branch && ref !== recorded && <><dt>会话记录分支</dt><dd><CopyRef key={recorded} value={recorded}/></dd></>}
+            {turnLabels[observed?.turn] && <><dt>最近一轮</dt><dd>{turnLabels[observed.turn]}</dd></>}
+            {process && <><dt>进程</dt><dd>{process.kind === 'background' ? '后台会话' : '交互会话'} · {process.alive ? '运行中' : '未运行'}{process.waitingFor && ` · ${process.waitingFor}`}</dd></>}
+          </dl>
+        </details>
+      </div>
     </div>
-    <div className="session-reader-controls">
-      <label className="final-messages-toggle"><input type="checkbox" role="switch" checked={finalOnly} onChange={event => onModeChange(event.target.checked)}/>仅用户和助手最终消息</label>
-      {changed && <button className="secondary" onClick={() => { setChanged(false); setTranscriptVersion(value => value + 1) }}>查看新增记录 <RefreshCw size={13}/></button>}
-    </div>
-    <Transcript key={`${finalOnly}:${transcriptVersion}`} finalOnly={finalOnly} session={session}/>
+    <Suspense fallback={<div className="session-reader-scroll" aria-busy="true"><p className="session-reader-notice" role="status">正在读取会话内容…</p></div>}>
+      <Transcript key={`${finalOnly}:${transcriptVersion}`} finalOnly={finalOnly} provider={session.provider} id={session.id}/>
+    </Suspense>
   </section>
 }
 
@@ -165,11 +158,12 @@ function SessionGroup({ group, expanded, selected, selectSession, toggle }) {
 }
 
 function SessionRow({ session, selected, selectSession }) {
-  return <button className="session-row" aria-current={selected?.key === session.key ? 'true' : undefined} onClick={() => selectSession(session.key)}>
+  const time = Number.isFinite(session.updatedAt) ? dateFormat.format(session.updatedAt) : ''
+  const info = [session.providerName, time, session.archived && '已归档'].filter(Boolean).join(' · ')
+  return <button className="session-row" aria-current={selected?.key === session.key ? 'true' : undefined} onClick={() => selectSession(session.key)} title={`${session.title}\n${info}`}>
+    <i className="session-source-dot" data-provider={session.provider} aria-label={session.providerName}/>
     <strong title={session.title}>{session.title}</strong>
-    <span className="session-row-meta"><span title={session.workspace}>{session.providerName}{session.archived && ' · 已归档'}</span>
-      {Number.isFinite(session.updatedAt) && <time dateTime={new Date(session.updatedAt).toISOString()}>{dateFormat.format(session.updatedAt)}</time>}
-    </span>
+    {session.archived && <Archive size={13} aria-label="已归档"/>}
   </button>
 }
 
@@ -257,10 +251,8 @@ export function HarnessHistory() {
   }, [query, provider, revision, busy, catalog.providers])
 
   const projects = latestCodex?.projects || catalog.projects
-  const loadedCounts = catalog.providers.map(entry => ({
-    id: entry.id,
-    count: entry.id === 'codex' ? mergeSessions(entry.sessions, latestCodex?.sessions || []).length : entry.sessions.length
-  }))
+  const loadedCount = matchingProviders.reduce((count, entry) => count + (entry.id === 'codex'
+    ? mergeSessions(entry.sessions, latestCodex?.sessions || []).length : entry.sessions.length), 0)
   const sessions = matchingProviders.flatMap(entry => {
     const found = currentSearch?.results.find(result => result.id === entry.id)?.sessions || []
     const newest = entry.id === 'codex' ? latestCodex?.sessions || [] : []
@@ -277,8 +269,8 @@ export function HarnessHistory() {
   const namedGroups = groups.filter(group => group.named)
   const directoryGroups = groups.filter(group => !group.named)
   const selected = groups.flatMap(group => group.sessions).find(session => session.key === selectedKey)
-  const firstGroup = groups.find(group => group.sessions.length)
-  const recent = sessions.filter(session => !session.archived).slice(0, 6)
+  const firstGroup = groups.find(group => group.named && group.sessions.length) || groups.find(group => group.sessions.length)
+  const recent = sessions.filter(session => !session.archived).slice(0, 5)
   const paged = query ? currentSearch?.results || [] : matchingProviders
   const remaining = paged.filter(entry => entry.status === 'ready' && (entry.cursor != null || entry.retrySearch))
   const searching = !!query && !currentSearch
@@ -321,39 +313,42 @@ export function HarnessHistory() {
     localStorage.setItem('harnessDesk.finalMessages', String(value))
   }
 
+  function selectSession(key) {
+    setSelectedKey(key)
+    const group = groups.find(entry => entry.sessions.some(session => session.key === key))
+    if (group) setOpened(previous => ({ ...previous, [query ? `search:${group.id}` : group.id]: true }))
+  }
+
   function renderGroup(group) {
     const id = query ? `search:${group.id}` : group.id
-    const expanded = opened[id] ?? (!!query || (!recent.length && group.id === firstGroup?.id))
-    return <SessionGroup key={group.id} group={group} expanded={expanded} selected={selected} selectSession={setSelectedKey}
+    const expanded = opened[id] ?? (!!query || group.id === firstGroup?.id)
+    return <SessionGroup key={group.id} group={group} expanded={expanded} selected={selected} selectSession={selectSession}
       toggle={() => setOpened(previous => ({ ...previous, [id]: !expanded }))}/>
   }
 
   return <section className="harness-history" aria-label="本机会话">
-    <div className="harness-overview">
-      <div className="harness-heading"><h1>本机会话</h1><button className="secondary" onClick={refresh} disabled={busy}><RefreshCw size={14} className={busy ? 'spin' : ''}/>刷新</button></div>
-      {catalog.providers.length > 0 && <div className="harness-providers" role="group" aria-label="按 Harness 筛选">
-        <button className="harness-provider" aria-pressed={!provider} onClick={() => chooseProvider('')}><strong>全部</strong><small>已加载 {loadedCounts.reduce((count, entry) => count + entry.count, 0)} 个会话</small></button>
-        {catalog.providers.map(entry => <button key={entry.id} className="harness-provider" aria-pressed={provider === entry.id} onClick={() => chooseProvider(entry.id)}>
-          <strong><span className={entry.status === 'ready' ? 'dot active' : 'dot'}/>{entry.name}{entry.version && <span className="harness-version">{entry.version}</span>}</strong>
-          <small>{entry.message || `已加载 ${loadedCounts.find(count => count.id === entry.id).count} 个会话`}</small>
-        </button>)}
-      </div>}
-      {error && <p className="error" role="alert">{error}</p>}
-    </div>
-    <div className="harness-browser">
       <section className="session-list" aria-label="会话列表">
-        <div className="session-filters">
-          <h2>项目</h2>
-          <label className="session-field session-search"><Search size={15}/><input type="search" aria-label="搜索项目和会话" placeholder="搜索项目、目录或会话" maxLength={300} value={search} onChange={event => { invalidatePageRequest(); setSearch(event.target.value) }}/></label>
+        <div className="session-list-heading">
+          <div className="harness-heading"><h1>本机会话</h1><button className="harness-refresh" aria-label="刷新会话" title="刷新会话" onClick={refresh} disabled={busy}><RefreshCw size={16} className={busy ? 'spin' : ''}/></button></div>
+          <label className="session-search"><Search size={15}/><input type="search" aria-label="搜索项目和会话" placeholder="搜索项目或会话" maxLength={300} value={search} onChange={event => { invalidatePageRequest(); setSearch(event.target.value) }}/></label>
+          {catalog.providers.length > 0 && <div className="harness-providers" role="group" aria-label="按 Harness 筛选">
+            <button className="harness-provider" aria-pressed={!provider} onClick={() => chooseProvider('')}>全部</button>
+            {catalog.providers.map(entry => <button key={entry.id} className="harness-provider" aria-pressed={provider === entry.id}
+              onClick={() => chooseProvider(entry.id)} title={[entry.name, entry.version, entry.message].filter(Boolean).join(' · ')}>
+              <i className="session-source-dot" data-provider={entry.id} data-unavailable={entry.status !== 'ready'}/>{entry.name}
+            </button>)}
+          </div>}
         </div>
         <div className="session-list-scroll" aria-busy={busy || searching || moreBusy}>
+          {error && <p className="session-empty error" role="alert">{error}</p>}
+          {matchingProviders.filter(entry => entry.message && (provider || entry.status === 'error')).map(entry => <p className="session-empty error" key={entry.id} role="status">{entry.name} · {entry.message}</p>)}
           {!query && recent.length > 0 && <section className="session-recent" aria-label="最近会话">
-            <h3>最近会话</h3>
-            {recent.map(session => <SessionRow key={session.key} session={session} selected={selected} selectSession={setSelectedKey}/>)}
+            <h2 className="session-list-label">最近会话</h2>
+            {recent.map(session => <SessionRow key={session.key} session={session} selected={selected} selectSession={selectSession}/>)}
           </section>}
           {searching && <p className="session-empty" role="status">正在搜索会话…</p>}
           {!groups.length && !searching && <p className="session-empty" role="status">{busy ? '正在检测 Harness 并读取项目…' : query ? (remaining.length ? '当前范围暂无匹配。' : '没有匹配的项目或会话。') : '暂无会话。'}</p>}
-          {namedGroups.map(renderGroup)}
+          {namedGroups.length > 0 && <section className="session-projects" aria-label="项目"><h2 className="session-list-label">项目</h2>{namedGroups.map(renderGroup)}</section>}
           {directoryGroups.length > 0 && <details key={query ? 'search-directories' : 'directories'} className="session-directories" open={!!query || !namedGroups.length}>
             <summary>其他工作目录 <small>{directoryGroups.length}</small></summary>
             {directoryGroups.map(renderGroup)}
@@ -362,8 +357,10 @@ export function HarnessHistory() {
           {remaining.length > 0 && !searching && <div className="session-load-more"><button className="secondary" disabled={busy || moreBusy} onClick={loadMore}>
             {moreBusy ? '正在读取…' : pageError ? '重试' : query ? '搜索更早的会话' : '加载更早会话'}</button></div>}
         </div>
+        {catalog.providers.some(entry => entry.version) && <div className="session-list-footer" title={catalog.providers.map(entry => [entry.name, entry.version, entry.message].filter(Boolean).join(' ')).join('\n')}>
+          <span>已加载 {loadedCount} 条</span><span>{catalog.providers.filter(entry => entry.version).map(entry => `${entry.id === 'claude' ? 'Claude' : entry.name} ${entry.version}`).join(' · ')}</span>
+        </div>}
       </section>
-      {selected ? <SessionReader key={`${selected.key}:${revision}`} session={selected} finalOnly={finalOnly} onModeChange={changeMode}/> : <div className="session-placeholder"><MessagesSquare size={24}/><p>选择一个会话以查看内容</p></div>}
-    </div>
+      {selected ? <SessionReader key={`${selected.key}:${revision}`} session={selected} finalOnly={finalOnly} onModeChange={changeMode}/> : <div className="session-placeholder"><div><MessagesSquare size={25}/></div><p>选择一个会话以查看内容</p></div>}
   </section>
 }

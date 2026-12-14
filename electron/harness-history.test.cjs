@@ -11,7 +11,7 @@ test('preserves Codex titles and archived sessions when Claude history is unavai
     desktopProjects: async () => ({}),
     listCodex: async () => ({
       projects: [], threads: [{
-        id: 'thread', name: 'Saved title', preview: 'Old prompt', cwd: 'C:\\project', updatedAt: 100, archived: true
+        id: 'thread', name: 'Saved title', preview: 'Old prompt', cwd: 'C:\\project', gitInfo: { branch: 'feature/saved' }, updatedAt: 100, archived: true
       }]
     }),
     readCodex: async (_file, id, cursor) => {
@@ -26,7 +26,7 @@ test('preserves Codex titles and archived sessions when Claude history is unavai
   assert.equal(claude.status, 'error')
   assert.equal(claude.version, '1.2.3')
   assert.deepEqual(codex.sessions, [
-    { id: 'thread', title: 'Saved title', workspace: 'C:\\project', updatedAt: 100000, archived: true, nativeProject: null, projectId: null }
+    { id: 'thread', title: 'Saved title', workspace: 'C:\\project', updatedAt: 100000, archived: true, nativeProject: null, projectId: null, recordedBranch: 'feature/saved' }
   ])
   assert.deepEqual(await history.read('codex', 'thread', 'opaque-cursor'), {
     messages: [{ role: 'assistant', blocks: [{ text: '<b>Saved reply</b>' }] }], cursor: null
@@ -127,7 +127,7 @@ test('reports linked Git worktrees and distinguishes live processes from histori
     claudeAgents: async () => [{ sessionId: 'session', status: 'busy', kind: 'background', pid: 42, cwd: gotDir }],
     git: async (directory, args) => {
       assert.equal(directory, gotDir)
-      return args[0] === 'rev-parse' ? `${gotDir}\nC:\\origin\\.git\\worktrees\\feature\nC:\\origin\\.git` : 'feature'
+      return args[0] === 'rev-parse' ? `${gotDir}\nC:\\origin\\.git\\worktrees\\feature\nC:\\origin\\.git` : 'refs/heads/feature'
     }
   })
   await history.list()
@@ -139,6 +139,58 @@ test('reports linked Git worktrees and distinguishes live processes from histori
   assert.equal(claude.process.alive, true)
   assert.equal(claude.revision, '30:101')
   assert.deepEqual(claude.worktree, { linked: true, root: gotDir, branch: 'feature' })
+})
+
+test('distinguishes detached worktrees from session-recorded branches', async () => {
+  const detached = 'C:\\worktrees\\detached'
+  const commit = 'a'.repeat(40)
+  const history = createHarnessHistory({
+    detect,
+    desktopProjects: async () => ({}),
+    listCodex: async () => ({ projects: [], threads: [{ id: 'thread', cwd: detached, gitInfo: { branch: 'old/codex' } }] }),
+    codexState: async () => ({ recordedBranch: 'history/codex' }),
+    loadClaude: async () => ({ listSessions: async () => [{ sessionId: 'session', cwd: 'C:\\removed', gitBranch: 'history/claude' }], getSessionInfo: async () => ({}) }),
+    claudeAgents: async () => [],
+    git: async (directory, args) => {
+      if (directory !== detached || args[0] === 'symbolic-ref') throw new Error('No branch')
+      if (args[1] === '--verify') return commit
+      return `${detached}\nC:\\main\\.git\\worktrees\\detached\nC:\\main\\.git`
+    }
+  })
+
+  await history.list()
+  const codex = await history.inspect('codex', 'thread')
+  assert.equal(codex.recordedBranch, 'history/codex')
+  assert.deepEqual(codex.worktree, { root: detached, linked: true, branch: '', commit })
+  const claude = await history.inspect('claude', 'session')
+  assert.equal(claude.recordedBranch, 'history/claude')
+  assert.equal(claude.worktree, null)
+})
+
+test('surfaces Codex file changes and Claude tool output as expandable activity', async () => {
+  const history = createHarnessHistory({
+    detect,
+    desktopProjects: async () => ({}),
+    listCodex: async () => ({ projects: [], threads: [{ id: 'thread' }] }),
+    readCodex: async () => ({ items: [
+      { type: 'agentMessage', phase: 'commentary', text: 'Progress' },
+      { type: 'fileChange', changes: [{ path: 'src/app.js', diff: '+new line' }] },
+      { type: 'agentMessage', phase: 'final_answer', text: 'Done' }
+    ] }),
+    loadClaude: async () => ({ listSessions: async () => [{ sessionId: 'session' }], getSessionInfo: async () => ({}), getSessionMessages: async () => [
+      { type: 'assistant', message: { stop_reason: 'tool_use', content: [{ type: 'text', text: 'Progress' }, { type: 'tool_use', name: 'Read', input: {} }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', content: 'Output' }, { type: 'text', text: 'Follow-up' }] } },
+      { type: 'assistant', message: { stop_reason: 'end_turn', content: 'Done' } }
+    ] })
+  })
+
+  await history.list()
+  const codex = await history.read('codex', 'thread')
+  assert.deepEqual(codex.messages.map(message => message.role), ['activity', 'activity', 'assistant'])
+  assert.deepEqual(codex.messages[1].blocks, [{ label: 'src/app.js', text: '+new line', kind: 'diff' }])
+  const claude = await history.read('claude', 'session')
+  assert.deepEqual(claude.messages.map(message => message.role), ['activity', 'activity', 'user', 'assistant'])
+  assert.equal(claude.messages[1].blocks[0].text, 'Output')
 })
 
 test('starts with recent pages and refreshes new Codex sessions independently of history pagination', async () => {

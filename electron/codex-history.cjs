@@ -165,6 +165,7 @@ function readCodexState(file, threadId) {
     const transcript = thread.path ? await stat(thread.path).catch(() => null) : null
     return {
       cwd: thread.cwd,
+      recordedBranch: thread.gitInfo?.branch,
       status: thread.status,
       turn: latest?.data?.[0]?.status,
       revision: transcript ? `${transcript.size}:${transcript.mtimeMs}` : String(thread.updatedAt)

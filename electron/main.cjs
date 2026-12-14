@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Tray, Menu, shell, nativeImage, powerMonitor } = require('electron')
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Tray, Menu, shell, nativeImage, powerMonitor } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const path = require('node:path')
 const { execFile } = require('node:child_process')
@@ -95,6 +95,17 @@ ipcMain.handle('harness-read', (event, provider, id, cursor, finalOnly) => {
 ipcMain.handle('harness-inspect', (event, provider, id) => {
   requireAppWindow(event)
   return harnessHistory.inspect(provider, id)
+})
+ipcMain.handle('harness-copy-ref', (event, ref) => {
+  requireAppWindow(event)
+  if (typeof ref !== 'string' || !ref || ref.length > 4096 || /[\u0000-\u0020\u007f]/.test(ref)) throw new Error('无法复制该引用。')
+  clipboard.writeText(ref)
+})
+ipcMain.handle('harness-open-link', async (event, href) => {
+  requireAppWindow(event)
+  const url = typeof href === 'string' && href.length <= 2048 && /^https?:\/\//i.test(href) ? URL.parse(href) : null
+  if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('无法打开该链接。')
+  await shell.openExternal(url.href)
 })
 ipcMain.handle('initial', async () => ({ config, state, platform: process.platform }))
 ipcMain.handle('choose', async () => {

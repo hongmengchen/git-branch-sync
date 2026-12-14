@@ -18,5 +18,7 @@ contextBridge.exposeInMainWorld('harnessHistory', {
   recent: () => ipcRenderer.invoke('harness-recent'),
   more: (provider, cursor, search) => ipcRenderer.invoke('harness-more', provider, cursor, search),
   read: (provider, id, cursor, finalOnly) => ipcRenderer.invoke('harness-read', provider, id, cursor, finalOnly),
-  inspect: (provider, id) => ipcRenderer.invoke('harness-inspect', provider, id)
+  inspect: (provider, id) => ipcRenderer.invoke('harness-inspect', provider, id),
+  copyRef: ref => ipcRenderer.invoke('harness-copy-ref', ref),
+  openLink: href => ipcRenderer.invoke('harness-open-link', href)
 })
