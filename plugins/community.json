@@ -1,0 +1,21 @@
+[
+  {
+    "id": "text-count",
+    "name": "Text Count",
+    "version": "1.0.0",
+    "description": "在本地统计字数、行数与字符数",
+    "engines": {
+      "harnessDesk": "^1.1.0"
+    },
+    "contributes": {
+      "label": "计数"
+    },
+    "sha256": "d9845033e1699077f438157f3e7a515e82317de1e93460dc4c2b50ae950b8790",
+    "source": {
+      "kind": "git",
+      "repo": "hongmengchen/harness-desk",
+      "commit": "aada93a9b0cc74c2237d8c9de406a31edf629b6c",
+      "directory": "examples/text-count"
+    }
+  }
+]

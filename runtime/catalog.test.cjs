@@ -38,10 +38,15 @@ test('two clients share one scheduler and reject mismatched versions',async t=>{
   const opts={root,manifest,cache:root,dir:root,legacy:root,worker:path.join(__dirname,'worker.cjs'),event(){},failed(){}}
   const [a,b]=await Promise.all([connect(opts),connect(opts)])
   try{
+    assert.deepEqual(await a.call('$status'),{clients:2,busy:false,protocol:1})
     await a.call('toggle')
     assert.deepEqual(await a.call('state'),await b.call('state'))
     assert.equal((await b.call('state'))[1],true)
     await assert.rejects(b.call('other'),/未授权/)
     await assert.rejects(connect({...opts,manifest:{...manifest,version:'1.1.0'}}),/不同版本/)
+    a.close()
+    await new Promise(resolve=>setTimeout(resolve,500))
+    assert.equal((await b.call('$status')).clients,1)
+    assert.equal((await b.call('state'))[1],true)
   }finally{a.close();b.close()}
 })

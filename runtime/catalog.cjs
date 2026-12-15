@@ -34,11 +34,13 @@ function download({id,version}){
 function safe(name) {
   return typeof name==='string' && name.split('/').every(s=>s && !/[. ]$|[\\:\x00-\x1f]/.test(s) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s))
 }
-function readManifest(root,id,version){
+function readManifest(root,id,version,web=false){
   const m=JSON.parse(fs.readFileSync(path.join(root,'plugin.json'),'utf8'))
-  if(m.id!==id || m.version!==version || !semver.satisfies('1.0.0',m.engines?.harnessDesk) ||
-    ![m.ui,m.backend,m.icon].every(s=>safe(s)&&fs.statSync(path.join(root,s)).isFile()) ||
+  if(m.id!==id || m.version!==version || !semver.satisfies(require('../package.json').version,m.engines?.harnessDesk) ||
+    (web ? (m.type!=='web'||'backend' in m||m.ui!=='index.html'||!fs.statSync(path.join(root,m.ui)).isFile()) :
+      ![m.ui,m.backend,m.icon].every(s=>safe(s)&&fs.statSync(path.join(root,s)).isFile())) ||
     !Array.isArray(m.methods) || !Array.isArray(m.permissions)) throw Error('插件清单无效或版本不兼容')
+  if(web&&[...m.methods,...m.permissions].some(x=>x!=='clipboard.write'))throw Error('网页插件申请了不受支持的权限')
   return m
 }
 function unpack(bytes,item,root){
@@ -51,12 +53,13 @@ function unpack(bytes,item,root){
   for(const entry of entries){
     const name=entry.entryName
     size+=entry.header.size
+    if(item.web&&(!['plugin.json','index.html'].includes(name)||size>1024*1024))throw Error('仅支持单文件网页插件')
     if(!safe(name.replace(/\/$/,'')) || size>400e6 || ((entry.attr>>>16)&0xf000)===0xa000) throw Error('插件包不安全')
     if(entry.isDirectory) continue
     const target=path.join(root,name)
     fs.mkdirSync(path.dirname(target),{recursive:true})
     fs.writeFileSync(target,entry.getData(),{flag:'wx'})
   }
-  return readManifest(root,item.id,item.version)
+  return readManifest(root,item.id,item.version,item.web)
 }
-module.exports={validate,discover,download,unpack,readManifest}
+module.exports={fetchBytes,validate,discover,download,unpack,readManifest}

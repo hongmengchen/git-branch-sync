@@ -2,7 +2,7 @@
 
 在同一个 Windows 窗口里管理 Git 分支、阅读本地 Agent 会话、查看 Skill 使用情况。切换工具会保留已打开的页面，分栏可以拖动，也可以聚焦分隔线后用左右键调整。
 
-[下载 Windows x64 安装包](https://github.com/hongmengchen/harness-desk/releases/download/v1.0.0/Harness-Desk-Setup-1.0.0.exe) · [版本和校验值](https://github.com/hongmengchen/harness-desk/releases/latest) · [插件开发](PLUGINS.md) · [MIT](LICENSE)
+[下载 Windows x64 安装包](https://github.com/hongmengchen/harness-desk/releases/download/v1.1.0/Harness-Desk-Setup-1.1.0.exe) · [版本和校验值](https://github.com/hongmengchen/harness-desk/releases/latest) · [插件开发](PLUGINS.md) · [MIT](LICENSE)
 
 ## 内置工具
 
@@ -17,8 +17,8 @@
 ## 安装与升级
 
 1. 退出旧版托盘应用，运行 Setup。安装范围为当前 Windows 用户。原 git-branch-sync 仓库已改名，旧版安装标识不变。
-2. 通过左下角「设置」选择外观和应用更新方式。点击窗口关闭按钮后 Desk 留在托盘，从托盘菜单退出。使用 Windows 已安装的应用卸载。
-3. 在「插件」中检查更新、启停和卸载。在「发现」中安装官方目录内的工具。插件更新失败会保留旧版本，启动异常时可单独重试。卸载保留工具配置，内置插件的原始副本随宿主安装包保留，可离线恢复同版本。
+2. 通过左下角「设置」选择外观和应用更新方式。点击窗口关闭按钮后 Desk 留在托盘，从托盘菜单退出。已下载更新可点击「重启更新」，也可在真正退出时安装。隐藏到托盘不会触发退出安装。使用 Windows 已安装的应用卸载。
+3. 在「插件」中检查更新、启停和卸载。在「发现」安装官方工具或经审核的受限网页插件。可单独锁定版本、授权及撤销权限。插件更新失败会保留旧版本，启动异常时可单独重试。卸载保留工具配置，内置插件的原始副本随宿主安装包保留，可离线恢复同版本。
 4. 独立应用有各自的更新入口。Git 独立版和插件通过当前用户的管道共用一个调度进程。停用其中一个入口时，另一个仍可使用。跨版本更新前请完全退出对应独立应用，包括托盘进程，待后台任务结束后重试。
 
 ## 本机数据
@@ -33,7 +33,7 @@
 
 推送对应版本的 v 标签或在主分支手动运行 Windows 工作流并选择发布。流水线运行测试、构建安装包、验证插件和 0.3.0 原地升级，再发布安装包、校验值与自动更新元数据。macOS 的旧构建配置保存在 build 和 scripts 目录，本版只发布 Windows。
 
-安装包未做代码签名。请从官方 Releases 获取并用 `Get-FileHash` 核对 SHA256SUMS.txt。插件后台具有当前用户的本地权限，请仅使用受信任的官方包。
+安装包未做代码签名。请从官方 Releases 获取并用 `Get-FileHash` 核对 SHA256SUMS.txt。原生后台具有当前用户的本地权限，只接受官方包。第三方扩展使用隔离的网页视图。
 
 ## 构建依赖
 

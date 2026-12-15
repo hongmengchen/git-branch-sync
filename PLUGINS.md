@@ -1,6 +1,6 @@
 # Harness Desk 插件协议 v1
 
-一个插件对应一个官方同名仓库。宿主固定从 hongmengchen 账户的 GitHub Releases 获取 ZIP。目录文件为 [plugins/index.json](plugins/index.json)，类型见 [plugin-api.ts](plugin-api.ts)。新工具默认不内置，在「发现」页面提供。内置工具的变更会在下次构建时打包。
+以下原生协议仅面向官方仓库。第三方开发者请使用下文的受限网页协议。宿主固定从 hongmengchen 账户的 GitHub Releases 获取 ZIP。目录文件为 [plugins/index.json](plugins/index.json)，类型见 [plugin-api.ts](plugin-api.ts)。新工具默认不内置，在「发现」页面提供。内置工具的变更会在下次构建时打包。
 
 ## 最小示例
 
@@ -52,3 +52,21 @@ exports.start = async ({handle, emit, dir, cache}) => {
 3. 宿主通过「检查更新」获取主分支目录。下载后检查摘要、ZIP 条目、插件标识、版本、入口与引擎范围，先解包到临时目录。新后台和视图启动通过后提交清单。失败则回到原版本。
 4. 页面切换只隐藏视图。停用和卸载会关闭视图及管道连接，无客户端且空闲的后台自行退出。多个客户端同时使用同一版本，版本不一致时拒绝连接。每个插件独占配置和缓存子目录。
 5. 对照 [Skill Stats](https://github.com/hongmengchen/skill-stats) 可查看 Go 子进程桥接方式。Electron 独立版在各工具仓库保留运行层快照，业务页面、核心与清单由各自仓库维护。
+
+
+## 第三方网页插件
+
+从 [Text Count](examples/text-count) 开始，参考 [WebDesk 类型](sdk/web.d.ts)。网页只有一个 index.html，CSS、JS 均需内联。启动完成后调用 window.desk.ready()。使用 `python sdk/pack.py examples/text-count` 生成确定性的 plugin.zip 并输出 SHA256。ZIP 只包含 plugin.json 和 index.html，展开后总计最多 1 MiB。第三方不得提供 backend、Node 模块、可执行程序或安装脚本。
+
+以合并请求提交 [社区目录](plugins/community.json) 的修改。保持 ID 全局唯一，社区与官方来源不能相互替换。每个版本必须给出 id、name、version、description、sha256、engines.harnessDesk 和 source。所有版本保留为独立行，客户端按兼容性选出最高版本。目录经项目维护者审核后才会进入「发现」。
+
+- Git 来源请把生成的 plugin.zip 提交到 GitHub 仓库的子目录。使用 kind=git、repo=owner/name、commit=完整 40 位提交、directory=子目录。
+- npm 来源请由作者自行发布带 plugin.zip 的包，使用 kind=npm、package=包名、integrity=registry 的 dist.integrity。版本精确锁定到目录中的 version。客户端只读 package/plugin.zip，先核对 tarball 的 SHA512，再校验 ZIP 的 SHA256。不会调用 npm 安装或执行生命周期脚本。
+- 网页使用一次性分区、Chromium sandbox、上下文隔离、严格资源策略和网络拦截。首个可选权限为 clipboard.write，用户授权后，每次写入仍需点击并确认具体内容。可在插件管理页撤销。升级新增权限会再次提示，拒绝后插件仍可运行。没有仓库、会话正文、统计记录或文件系统接口。
+- 工具贡献通过 contributes 声明。label 为导航名称，官方 split 为初始分栏宽度，schedule 连接托盘任务状态，serial 控制后台串行方法，migrateMode 启用旧版阅读偏好导入。Web 插件只采用 label。锁定版本会保留该版本的本地副本，停用或升级触发资源释放，更新失败会尝试重新启动旧版。
+
+## 维护
+
+宿主使用上游 cordis 4 RC 管理每次激活的 Fiber 与资源清理。插件只依赖 Desk 协议，不直接依赖 Cordis。原生工具的工作进程按用户和工具共享，采用版本 1 的 JSON 消息及方法白名单，兼容旧客户端。独立版保留运行层快照便于离线构建。
+
+每 6 小时或手动运行 Check plugin releases 工作流，读取官方公开发布的插件 ZIP，校验版本、摘要和清单，产生待审核的 catalog.patch 和 index.json。维护者审核后合入。工作流只有读取权限，无需向工具仓库发放宿主密钥。

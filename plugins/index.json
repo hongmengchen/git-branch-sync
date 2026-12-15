@@ -2,25 +2,42 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "分支、同步和工作区变更",
-    "sha256": "90adb20660eeb7ca95b39b0b16bf72926fd24e16f7f7d5300bf31c44367bfaa3",
-    "builtin": true
+    "sha256": "e88a04ce7add04b3507c465ff28bd72dbffa17c9055a64d89a19509179271da1",
+    "builtin": true,
+    "contributes": {
+      "label": "分支",
+      "split": 248,
+      "schedule": true,
+      "serial": true
+    }
   },
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "本地 Codex 和 Claude Code 会话",
-    "sha256": "d9e0231bff8d8b7c6c9ffe82765c7e7920940040131e13c4d249f606fbe43704",
-    "builtin": true
+    "sha256": "b88cde721c29964c265bd8335b57d641d5f8d47d23d97399d07ea50a94e90983",
+    "builtin": true,
+    "contributes": {
+      "label": "会话",
+      "split": 292,
+      "migrateMode": true,
+      "serial": [
+        "mode"
+      ]
+    }
   },
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "本地 Skill 使用排行与逐次记录",
-    "sha256": "675b5aea38e1e2fca2c6f747c450f8517fa465de679c1a0928b783d815a2a722",
-    "builtin": true
+    "sha256": "936458dd5b396a09c91c543a333ce28f5ff9e2a2b3540ea42944c0162bfd00ec",
+    "builtin": true,
+    "contributes": {
+      "label": "技能"
+    }
   }
 ]

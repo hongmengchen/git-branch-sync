@@ -9,6 +9,7 @@ export interface Plugin {
   icon: string
   methods: string[]
   permissions: string[]
+  contributes?: {label?: string; split?: number; schedule?: boolean; serial?: boolean | string[]; migrateMode?: boolean}
 }
 export interface CatalogItem extends Pick<Plugin,'id'|'name'|'version'|'description'> {
   builtin?: boolean

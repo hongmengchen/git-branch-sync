@@ -11,7 +11,7 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
   const state=()=>host('state')
   if(desk){
     assert.equal((await state()).settings.updates.autoDownload,false)
-    assert.equal(catalog.filter(x=>installed[x.id]?.enabled).length,3)
+    assert.ok(catalog.filter(x=>x.builtin).every(x=>installed[x.id]?.enabled))
   }
   for(const {id} of catalog.filter(x=>installed[x.id]?.enabled)){
     await host('select',id)
@@ -21,18 +21,18 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
     assert.equal(await wc.executeJavaScript('typeof require'),'undefined')
     const text=await wc.executeJavaScript('document.body.innerText')
     console.log(id,text.slice(0,70))
-    if(id==='git-branch-manager'){
+    if(t.manifest.contributes?.schedule){
       assert.ok(fs.existsSync(path.join(config,id,'settings.json')))
       assert.equal((await t.service.call('initial')).config.repos.length,0)
       assert.match(text,/同步/)
     }
-    if(id==='harness-sessions'){
+    if(t.manifest.contributes?.migrateMode){
       assert.match(text,/本机会话/)
       await t.service.call('mode',false)
       assert.equal(await t.service.call('mode'),false)
       await t.service.call('harness-recent')
     }
-    if(id==='skill-stats'){
+    if(t.manifest.methods.includes('GetStats')){
       await t.service.call('Scan','','')
       assert.equal((await t.service.call('GetStats',{})).Total,0)
       assert.match(text,/排行/)
@@ -86,6 +86,44 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
     assert.equal(await live.get(entry.id).service.call('version'),'1.1.0')
     assert.equal(installed[entry.id].version,'1.1.0')
     console.log('Plugin update and recovery passed')
+    const example=catalog.find(x=>x.web)
+    if(example){
+      const fixture=path.resolve(__dirname,'../examples/text-count/plugin.zip')
+      const original=fs.readFileSync(fixture)
+      exports.download=()=>original
+      await host('install',example.id)
+      await host('select',example.id)
+      const first=live.get(example.id).view.webContents
+      assert.equal(await first.executeJavaScript('typeof require'),'undefined')
+      assert.equal(await first.executeJavaScript('typeof desk.ready'),'function')
+      assert.equal(await first.executeJavaScript("fetch('https://example.invalid').then(()=>false,()=>true)"),true)
+      await assert.rejects(live.get(example.id).service.call('clipboard.write','test'),/未授权/)
+      await host('select','plugins')
+      await host('disable',example.id)
+      assert.ok(first.isDestroyed())
+      await host('enable',example.id)
+      function webRelease(version,ok){
+        const z=new Zip(original)
+        const m=JSON.parse(z.readAsText('plugin.json'))
+        m.version=example.version=version
+        z.updateFile('plugin.json',Buffer.from(JSON.stringify(m)))
+        if(!ok)z.updateFile('index.html',Buffer.from('<body>broken</body>'))
+        const data=z.toBuffer()
+        example.sha256=require('node:crypto').createHash('sha256').update(data).digest('hex')
+        exports.download=()=>data
+      }
+      webRelease('1.1.0',true)
+      await host('lock',example.id)
+      await assert.rejects(host('install',example.id),/锁定/)
+      await host('lock',example.id)
+      await host('install',example.id)
+      webRelease('1.2.0',false)
+      await assert.rejects(host('install',example.id),/未切换版本/)
+      assert.equal(live.get(example.id).manifest.version,'1.1.0')
+      await host('remove',example.id)
+      assert.equal(live.has(example.id),false)
+      console.log('Web sandbox, permissions, lock, rollback and disposal passed')
+    }
   }
   await delay(200)
   console.log('Smoke checks passed')
