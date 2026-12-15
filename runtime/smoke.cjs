@@ -29,15 +29,20 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
         {type:'session_meta',payload:{id:'synthetic',cwd:fs.realpathSync.native(folder)}},
         {type:'event_msg',payload:{type:'task_started',turn_id:'turn1'}},record,record
       ].map(row=>JSON.stringify(row)).join('\n'))
+      // Disabled buttons ignore click() while the initial scan is in flight.
+      const ready=()=>wc.executeJavaScript("!document.getElementById('refresh').disabled")
+      for(let i=0;i<150&&!(await ready());i++)await delay(100)
+      assert.ok(await ready(),'Initial scan did not finish')
       await wc.executeJavaScript("document.getElementById('refresh').click()")
       for(let i=0;i<50;i++){
         if(await wc.executeJavaScript("document.getElementById('total').textContent==='1'"))break
         await delay(100)
       }
-      assert.equal(await wc.executeJavaScript("document.getElementById('total').textContent"),'1')
+      assert.equal(await wc.executeJavaScript("document.getElementById('total').textContent"),'1',
+        await wc.executeJavaScript("document.getElementById('status').textContent"))
       const {execFileSync}=require('node:child_process')
       const cli=path.resolve(__dirname,'../bundled',id,'cli.cjs')
-      const stats=JSON.parse(execFileSync('node',[cli,'rank','--project',folder,'--json'],{encoding:'utf8',windowsHide:true}))
+      const stats=JSON.parse(execFileSync('node',[cli,'rank','--project',fs.realpathSync.native(folder),'--json'],{encoding:'utf8',windowsHide:true}))
       assert.equal(stats.Total,1)
       assert.equal(stats.Ranks[0].Skill,'fixture-review')
       assert.equal(JSON.parse(execFileSync('node',[cli,'rank','--project',process.env.CODEX_HOME,'--json'],{encoding:'utf8',windowsHide:true})).Total,0)
