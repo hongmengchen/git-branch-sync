@@ -27,7 +27,15 @@ stable 使用 x.y.z、正式 Release、latest.yml、npm latest 和 plugins/index
 | harness-sessions | harness-sessions | harness-sessions |
 | skill-stats | skill-stats | skill-stats |
 
+## 首次发布
+
+使用审核过的 .tgz 文件运行 `./distribution/stage.ps1 -Folder <目录>`。默认只试跑。首次占用包名会产生可见的暂存记录，取得 npm 账号所有者明确同意后才附加 `-Submit`。由所有者在 [npm 账号](https://www.npmjs.com/settings/hongmengchen) 的 Staged Packages 核验版本与文件后完成审批，切勿通过聊天或工作流传递一次性密码。参见 [npm 暂存发布](https://docs.npmjs.com/staged-publishing/) 和 [受信发布者](https://docs.npmjs.com/trusted-publishers/)。
+
 ## 验收
+
+[四组 Windows 下载、安装、首次启动和工作集测量](MEASUREMENTS.md)
+
+每次试跑先在临时全局目录验证安装与命令入口。OIDC 发布后，独立的 Windows 任务在无发布权限的环境中回读正式包，校验渠道、文件摘要和入口。手动复核已发布包可在干净 Windows 环境使用 `./distribution/readback.ps1 -Folder <目录> -Published`，省略 `-Published` 只会全局安装到临时目录并验证本地包。
 
 下载 channels 产物。首次发布或回读时对比 npm view 的 dist.integrity 与本地 tarball 的 SHA512，检查 dist-tags 后在干净 Windows 环境执行 npx --yes --package=@hongmengchen/harness-desk@版本 hd --version --json。SDK 用 require 导入，脚手架在空目录生成 local-example。仓库 release 的 SHA256SUMS.txt 包含安装器、升级元数据、通用包或兼容的旧版可执行文件。
 
