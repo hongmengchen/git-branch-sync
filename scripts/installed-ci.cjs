@@ -31,7 +31,7 @@ function clients(){
   return new Promise((resolve,reject)=>{
     const socket=net.connect('\\\\.\\pipe\\hmck-'+token)
     socket.setTimeout(5000,()=>socket.destroy(Error('Status timed out')))
-    socket.on('error',err=>err.code==='ENOENT'?resolve(0):reject(err))
+    socket.on('error',reject)
     socket.once('connect',()=>socket.write(JSON.stringify({protocol:1,id:'probe',method:'$status',args:[]})+'\n'))
     require('node:readline').createInterface({input:socket}).on('line',line=>{
       const message=JSON.parse(line)
@@ -42,9 +42,13 @@ function clients(){
   })
 }
 async function quit(app) {
-  const closed=app.waitForEvent('close',{timeout:30000})
-  await app.evaluate(({app})=>{setTimeout(()=>app.quit(),100)})
-  await closed
+  // Playwright calls app.quit() and disconnects its main-process debugger.
+  const timer=setTimeout(async()=>{
+    console.log('Still awaiting normal exit, connected clients:',await clients())
+    process.exit(1)
+  },30000)
+  await app.close()
+  clearTimeout(timer)
   await delay(1500)
 }
 async function run(){
@@ -70,7 +74,7 @@ async function run(){
   assert.ok(alive)
   console.log('Second client reads from the scheduler after owner exit')
   await quit(git)
-  assert.equal(await clients(),0)
+  await assert.rejects(clients(),{code:'ENOENT'})
   console.log('Last exit released the scheduler')
 }
 run().then(()=>process.exit(0),err=>{console.error(err);process.exit(1)})
