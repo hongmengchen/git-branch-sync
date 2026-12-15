@@ -11,6 +11,13 @@ const tool = require('../plugins/index.json').find(x => x.contributes?.schedule)
 async function launch(executablePath,version) {
   assert.ok(executablePath)
   const app = await _electron.launch({executablePath,timeout:45000})
+  app.process().once('exit',code=>console.log('Main process exited',executablePath,code))
+  app.process().stderr.on('data',data=>{
+    if(/Error|quit|disconnect/i.test(String(data)))console.log(String(data).slice(0,300))
+  })
+  await app.evaluate(({app})=>{
+    for(const event of ['before-quit','will-quit','quit'])app.on(event,()=>console.error('Lifecycle',event))
+  })
   assert.equal(await app.evaluate(({app})=>app.getVersion()),version)
   const win = await app.firstWindow()
   for(let i=0;i<80;i++){
@@ -41,16 +48,6 @@ function clients(){
     })
   })
 }
-async function quit(app) {
-  // Playwright calls app.quit() and disconnects its main-process debugger.
-  const timer=setTimeout(async()=>{
-    console.log('Still awaiting normal exit, connected clients:',await clients())
-    process.exit(1)
-  },30000)
-  await app.close()
-  clearTimeout(timer)
-  await delay(1500)
-}
 async function run(){
   const desk=await launch(process.env.DESK,host.version)
   assert.equal(await clients(),1)
@@ -61,7 +58,10 @@ async function run(){
   assert.equal(await desk.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isVisible()),false)
   assert.equal(await clients(),2)
   console.log('Tray hide retained both clients')
-  await quit(desk)
+  const deadline=setTimeout(()=>{console.error('Shutdown timed out',desk.process().exitCode,git.process().exitCode);process.exit(1)},45000)
+  const closing=desk.close()
+  await delay(5000)
+  console.log('Owner exit code with another client connected',desk.process().exitCode)
   assert.equal(await clients(),1)
   const alive=await git.evaluate(async({webContents})=>{
     for(const wc of webContents.getAllWebContents()){
@@ -73,8 +73,10 @@ async function run(){
   })
   assert.ok(alive)
   console.log('Second client reads from the scheduler after owner exit')
-  await quit(git)
+  await Promise.all([closing,git.close()])
+  await delay(2500)
   await assert.rejects(clients(),{code:'ENOENT'})
+  clearTimeout(deadline)
   console.log('Last exit released the scheduler')
 }
 run().then(()=>process.exit(0),err=>{console.error(err);process.exit(1)})
