@@ -1,0 +1,42 @@
+name: Verify published Windows apps
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  shared:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download verified releases into disposable runner
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $app = Get-Content package.json -Raw | ConvertFrom-Json
+          $scheduler = (Get-Content plugins/index.json -Raw | ConvertFrom-Json) | Where-Object { $_.contributes.schedule }
+          foreach ($project in @($app.name, $scheduler.id)) {
+            $version = if ($project -eq $app.name) { $app.version } else { $scheduler.version }
+            $repo = "hongmengchen/$project"
+            gh release download "v$version" -R $repo --pattern '*-Setup-*.exe' --dir $project
+            if ($LASTEXITCODE) { throw 'Download failed' }
+            $file = (Get-Item "$project/*-Setup-*.exe").FullName
+            $digest = gh api "repos/$repo/releases/tags/v$version" --jq '.assets[] | select(.name | endswith(".exe")) | .digest'
+            if ("sha256:$((Get-FileHash $file).Hash)" -ne $digest) { throw 'Digest mismatch' }
+          }
+      - name: Install and check shared service lifetime
+        run: |
+          foreach ($folder in 'harness-desk', 'git-branch-manager') {
+            $file = (Get-Item "$folder/*-Setup-*.exe").FullName
+            $p = Start-Process $file -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+            if ($p.ExitCode) { throw 'Installation failed' }
+          }
+          $env:DESK = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter 'Harness Desk.exe' -Recurse | Select-Object -First 1).FullName
+          $env:BRANCH = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter 'Git Branch Manager.exe' -Recurse | Select-Object -First 1).FullName
+          npm install --prefix "$env:RUNNER_TEMP\probe" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+          $env:NODE_PATH = "$env:RUNNER_TEMP\probe\node_modules"
+          node scripts/installed-ci.cjs
