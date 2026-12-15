@@ -21,6 +21,25 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
     assert.equal(await wc.executeJavaScript('typeof require'),'undefined')
     const text=await wc.executeJavaScript('document.body.innerText')
     console.log(id,text.slice(0,70))
+    if(t.manifest.entries?.tui){
+      const tab=await host('terminal',id)
+      await delay(1400)
+      const view=win.webContents
+      const read=()=>view.executeJavaScript("document.querySelector('.terminal-pane:not([hidden]) .xterm-rows')?.textContent || ''")
+      let output=''
+      for(let i=0;i<50;i++){
+        output=await read()
+        if(output.includes('搜索'))break
+        await delay(200)
+      }
+      assert.match(output,/搜索/,id+' terminal: '+output.slice(0,150))
+      await host('select','settings')
+      await host('select','terminal')
+      assert.match(await read(),/搜索/)
+      assert.equal(await host('close-terminal',tab),true)
+      await host('select',id)
+      console.log('Terminal navigation, keyboard surface and shutdown passed:',id)
+    }
     if(t.manifest.contributes?.schedule){
       assert.ok(fs.existsSync(path.join(config,id,'settings.json')))
       assert.equal((await t.service.call('initial')).config.repos.length,0)

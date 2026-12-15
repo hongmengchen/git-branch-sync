@@ -1,27 +1,31 @@
 {
   "name": "harness-desk",
   "productName": "Harness Desk",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Desktop workspace for developer tools",
   "author": "hongmengchen",
   "license": "MIT",
   "main": "runtime/main.cjs",
   "scripts": {
     "dev": "npm run build && electron .",
-    "build": "node runtime/bundle.cjs && npm run shell",
+    "build": "node runtime/bundle.cjs && npm run cli && npm run shell",
     "start": "electron .",
     "dist": "npm run build && electron-builder --win nsis --x64 --publish never",
     "test": "node --test runtime/*.test.cjs",
     "test:node": "node --test runtime/*.test.cjs",
     "dist:mac": "npm run build && electron-builder --mac dmg --arm64 --x64 --publish never",
     "smoke": "electron . --smoke",
-    "shell": "vite build runtime --base ./ --outDir ../shell --emptyOutDir"
+    "shell": "vite build runtime --base ./ --outDir ../shell --emptyOutDir",
+    "cli": "node scripts/build-cli.cjs"
   },
   "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "adm-zip": "0.6.1",
     "cordis": "4.0.0-rc.15",
     "electron-updater": "^6.8.3",
     "lucide-react": "^0.468.0",
+    "node-pty": "1.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "semver": "7.7.3",
@@ -38,7 +42,13 @@
     "directories": {
       "output": "release"
     },
+    "npmRebuild": false,
+    "asarUnpack": [
+      "node_modules/node-pty/**/*"
+    ],
     "files": [
+      "!node_modules/node-pty/prebuilds/!(win32-x64)/**",
+      "!**/*.pdb",
       "runtime/*.cjs",
       "assets/icon.ico",
       "assets/icon.png",
@@ -82,6 +92,14 @@
       {
         "from": "runtime/worker.cjs",
         "to": "worker.cjs"
+      },
+      {
+        "from": "dist/runtime/hd.cjs",
+        "to": "runtime/hd.cjs"
+      },
+      {
+        "from": "hd.cmd",
+        "to": "hd.cmd"
       }
     ]
   },

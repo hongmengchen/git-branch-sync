@@ -2,23 +2,32 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "description": "分支、同步和工作区变更",
-    "sha256": "7d20cc2567c875aa3065a2402718058576d21ddc50f5b7036067c09c099980f0",
+    "sha256": "95442bc2777b116b578516e9eabbda10c210377c60cddbd65b6df39a420d61c3",
     "builtin": true,
     "contributes": {
       "label": "分支",
       "split": 248,
       "schedule": true,
-      "serial": true
+      "serial": true,
+      "events": [
+        "project"
+      ],
+      "commands": [
+        "tui",
+        "help"
+      ],
+      "provides": "git",
+      "links": []
     }
   },
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "本地 Codex 和 Claude Code 会话",
-    "sha256": "b88cde721c29964c265bd8335b57d641d5f8d47d23d97399d07ea50a94e90983",
+    "sha256": "dfddaa419ad55365d9d3c17d1800425b4f76b772253ee55a6b67cd10df32c310",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -26,18 +35,40 @@
       "migrateMode": true,
       "serial": [
         "mode"
+      ],
+      "events": [
+        "project"
+      ],
+      "commands": [
+        "tui",
+        "help"
+      ],
+      "provides": "session",
+      "links": [
+        "resume",
+        "git"
       ]
     }
   },
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "本地 Skill 使用排行与逐次记录",
-    "sha256": "936458dd5b396a09c91c543a333ce28f5ff9e2a2b3540ea42944c0162bfd00ec",
+    "sha256": "f10d0b0d10f157536ae15e5917fcde020286be8b633c80546447fe30045d2564",
     "builtin": true,
     "contributes": {
-      "label": "技能"
+      "events": [
+        "project"
+      ],
+      "commands": [
+        "tui",
+        "help"
+      ],
+      "provides": "skills",
+      "links": [
+        "session"
+      ]
     }
   }
 ]

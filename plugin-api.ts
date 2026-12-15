@@ -2,20 +2,26 @@ export interface Plugin {
   id: string
   name: string
   version: string
-  description: string
+  protocol?: 1
+  description?: string
+  platforms?: string[]
+  projectScope?: 'directory'
+  entries?: {gui?: string; service?: string; cli?: TerminalEntry; tui?: TerminalEntry}
   engines: {harnessDesk: string}
-  ui: string
-  backend: string
-  icon: string
-  methods: string[]
+  ui?: string
+  backend?: string
+  icon?: string
+  methods?: string[]
   permissions: string[]
-  contributes?: {label?: string; split?: number; schedule?: boolean; serial?: boolean | string[]; migrateMode?: boolean}
+  contributes?: {commands?: string[]; shortcuts?: Record<string,string>; events?: string[]; links?: string[]; provides?: string; label?: string; split?: number; schedule?: boolean; serial?: boolean | string[]; migrateMode?: boolean}
 }
 export interface CatalogItem extends Pick<Plugin,'id'|'name'|'version'|'description'> {
   builtin?: boolean
   sha256: string
 }
+export type TerminalEntry = {runtime:'node';file:string;args?:string[]} | {runtime:'external';command:string;args?:string[]}
 export interface Desk {
+  route?(kind:'session'|'git'|'resume', payload:{project?:string;id?:string;agent?:string}):Promise<void>
   invoke(method: string, ...args: unknown[]): Promise<unknown>
   on(event: string, fn: (value: unknown) => void): () => void
 }

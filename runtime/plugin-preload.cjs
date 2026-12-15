@@ -1,5 +1,6 @@
 const {ipcRenderer,contextBridge}=require('electron')
 contextBridge.exposeInMainWorld('desk',{
+  route:(kind,data)=>ipcRenderer.invoke("route",kind,data),
   invoke:(method,...args)=>ipcRenderer.invoke('plugin',method,...args),
   on:(event,handler)=>{
     const cb=(_,value)=>handler(value)

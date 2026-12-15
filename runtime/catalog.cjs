@@ -27,7 +27,12 @@ async function fetchBytes(address,limit=150e6) {
   }
   return Buffer.concat(chunks)
 }
-async function discover(){return validate(JSON.parse(await fetchBytes(url,1e6)))}
+async function discover(){
+ const stable=validate(JSON.parse(await fetchBytes(url,1e6))).filter(x=>!semver.prerelease(x.version))
+ if(!semver.prerelease(require('../package.json').version))return stable
+ const beta=validate(JSON.parse(await fetchBytes(url.replace('index.json','beta.json'),1e6)))
+ return stable.map(row=>beta.find(b=>b.id===row.id&&semver.gt(b.version,row.version))||row)
+}
 function download({id,version}){
   return fetchBytes(`https://github.com/${owner}/${id}/releases/download/v${version}/${id}-plugin.zip`)
 }
@@ -36,7 +41,7 @@ function safe(name) {
 }
 function readManifest(root,id,version,web=false){
   const m=JSON.parse(fs.readFileSync(path.join(root,'plugin.json'),'utf8'))
-  if(m.id!==id || m.version!==version || !semver.satisfies(require('../package.json').version,m.engines?.harnessDesk) ||
+  if(m.id!==id || m.version!==version || !semver.satisfies(require('../package.json').version,m.engines?.harnessDesk,{includePrerelease:true}) ||
     (web ? (m.type!=='web'||'backend' in m||m.ui!=='index.html'||!fs.statSync(path.join(root,m.ui)).isFile()) :
       ![m.ui,m.backend,m.icon].every(s=>safe(s)&&fs.statSync(path.join(root,s)).isFile())) ||
     !Array.isArray(m.methods) || !Array.isArray(m.permissions)) throw Error('插件清单无效或版本不兼容')

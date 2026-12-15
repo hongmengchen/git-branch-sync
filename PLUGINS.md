@@ -70,3 +70,20 @@ exports.start = async ({handle, emit, dir, cache}) => {
 宿主使用上游 cordis 4 RC 管理每次激活的 Fiber 与资源清理。插件只依赖 Desk 协议，不直接依赖 Cordis。原生工具的工作进程按用户和工具共享，采用版本 1 的 JSON 消息及方法白名单，兼容旧客户端。独立版保留运行层快照便于离线构建。
 
 每 6 小时或手动运行 Check plugin releases 工作流，读取官方公开发布的插件 ZIP，校验版本、摘要和清单，产生待审核的 catalog.patch 和 index.json。维护者审核后合入。工作流只有读取权限，无需向工具仓库发放宿主密钥。
+
+## 原生终端协议 v1
+
+参考 [类型定义](plugin-api.ts)、[本地示例](examples/terminal/plugin.json) 和 [命令行适配器](sdk/terminal.cjs)。工具仓库用 `entries.gui`、`entries.service`、`entries.tui` 和 `entries.cli` 指向同一通用包的入口。内置插件保留旧版顶层 ui、backend 和 methods，受控服务按用户选主，工具版本不同会拒绝共用。Windows 上只有 GUI 请求 initial 后才恢复 Git 定时器。`contributes.events` 订阅 project，`provides` 与 `links` 支持可选跳转。快捷键字段供扩展预留。
+
+本机 TUI 无需 GUI 或后台。下例注册受信任的 Git 状态查看器，提交前请审阅命令和参数。
+
+```powershell
+$sha = (Get-FileHash examples/terminal/plugin.json).Hash
+hd local examples/terminal --sha256 $sha --yes
+hd run local-git-view --project .
+hd disable local-git-view
+hd enable local-git-view
+hd remove local-git-view --yes
+```
+
+运行本机程序具有用户权限。清单只包含可执行文件和参数数组，不解释 shell 字符串，不运行安装脚本。清单摘要不证明外部可执行文件可信，请检查路径和发行者。环境变量按白名单传递，本机应用仍可访问用户文件。第三方 Web 包仍使用隔离分区，只有授权后的剪贴板代理。npm 精确版本及 Git 固定提交的社区入口只接受已审核网页包。本地清单版本递增可替换，锁定后阻止更新，rollback 恢复上一个清单。

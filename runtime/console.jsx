@@ -1,0 +1,76 @@
+import React,{useState,useRef,useEffect} from 'react'
+import {Terminal} from '@xterm/xterm'
+import {FitAddon} from '@xterm/addon-fit'
+import {X,TerminalSquare,FolderOpen} from 'lucide-react'
+import '@xterm/xterm/css/xterm.css'
+import './console.css'
+
+function Pane({tab,active,close}){
+ const container=useRef(null)
+ useEffect(()=>{
+ const el=container.current
+ const t=new Terminal({fontFamily:'Cascadia Mono, Consolas, "Microsoft YaHei UI", monospace',fontSize:14,scrollback:4000,cursorBlink:true,
+  theme:{background:'#15171c',foreground:'#e7e9ee',selectionBackground:'#425d82',cursor:'#78d5bb'},allowProposedApi:false,allowTransparency:false})
+ const fit=new FitAddon()
+ t.loadAddon(fit);t.open(el)
+ for(const n of [8,9,52,777,1337])t.parser.registerOscHandler(n,()=>true)
+ t.onData(input=>window.host.send(tab.id,{input}))
+ t.onResize(({cols,rows})=>window.host.send(tab.id,{size:[cols,rows]}))
+ t.attachCustomKeyEventHandler(e=>{
+ if(e.type!=='keydown'||!e.ctrlKey||!e.shiftKey)return true
+ const k=e.key.toLowerCase()
+ if(k==='c'&&t.hasSelection())window.host.invoke('copy',null,t.getSelection())
+ else if(k==='v')window.host.invoke('paste').then(v=>t.paste(v))
+ else if(k==='w')close(tab)
+ else if(['+','=','-','_','0'].includes(k)){t.options.fontSize=k==='0'?14:Math.min(28,Math.max(10,t.options.fontSize+('+-'.includes(k)?(k==='+'?1:-1):k==='='?1:-1)));fit.fit()}
+ else return true
+ e.preventDefault();return false
+ })
+ tab.write=s=>t.write(s)
+ for(const s of tab.queue)t.write(s)
+ tab.queue=[]
+ const observer=new ResizeObserver(()=>{if(el.clientWidth&&el.clientHeight){fit.fit();t.focus()}})
+ observer.observe(el)
+ return ()=>{observer.disconnect();delete tab.write;t.dispose()}
+ },[])
+ return <div className="terminal-pane" hidden={!active} ref={container}/>
+}
+export default function Console({s,run}){
+ const [tabs,render]=useState([]),[selected,pick]=useState('')
+ const cache=useRef(new Map())
+ const visible=s.active==='terminal'
+ useEffect(()=>window.host.listen(msg=>{
+ if(msg.tab){
+ cache.current.set(msg.tab.id,{...msg.tab,queue:[]})
+ render([...cache.current.values()]);pick(msg.tab.id)
+ return
+ }
+ const tab=cache.current.get(msg.id)
+ if(!tab)return
+ const data=msg.data??'\r\n\x1b[90m[已退出 · '+msg.exit+']\x1b[0m\r\n'
+ if(tab.write)tab.write(data);else tab.queue.push(data)
+ if(msg.exit!=null){tab.done=true;render([...cache.current.values()])}
+ }),[])
+ async function close(tab){
+ if(!tab.done&&!await window.host.invoke('close-terminal',tab.id))return
+ cache.current.delete(tab.id)
+ const left=[...cache.current.values()];render(left)
+ pick(prev=>prev===tab.id?left.at(-1)?.id||'':prev)
+ }
+ const launch=s.launchers||[]
+ const current=tabs.find(t=>t.id===selected)
+ return <div className="console" hidden={!visible}>
+ <div className="terminal-tabs">{tabs.map(t=><div key={t.id} className="term-tab" data-on={selected===t.id}>
+ <button title={t.cwd} onClick={()=>pick(t.id)}><TerminalSquare size={15}/>{t.name}{t.done?' · 已退出':''}</button>
+ <button title="关闭终端" aria-label={'关闭 '+t.name} onClick={()=>close(t)}><X size={13}/></button></div>)}</div>
+ <div className="terminal-actions">
+ <button onClick={()=>run('project')} title={s.project}><FolderOpen size={15}/>{s.project?.split(/[\\/]/).pop()||'项目目录'}</button>
+ <span>新建</span>{launch.map(t=><button key={t.id} title={t.error||t.name} onClick={()=>run('terminal',t.id)}>{t.name}</button>)}
+ </div>
+ <div className="terminal-body">
+ {!tabs.length&&<div className="term-intro"><TerminalSquare size={33}/><h1>终端</h1><p>从上方选择工具。在不同页面之间切换时，终端会继续运行。</p><small>Ctrl + Shift + C / V 复制粘贴　·　Ctrl + Shift + W 关闭</small></div>}
+ {tabs.map(t=><Pane key={t.id} tab={t} active={selected===t.id} close={close}/>)}
+ </div>
+ {current&&<div className="term-path" title={current.cwd}>{current.cwd}</div>}
+ </div>
+}

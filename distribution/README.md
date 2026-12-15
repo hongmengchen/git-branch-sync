@@ -1,0 +1,34 @@
+# Windows 发布指南
+
+四个仓库各自维护版本。主分支 Actions 中选择 Release channels，一次输入不带 v 的版本、stable 或 beta 和发布模式。先在源码同步版本号，含 package.json、锁文件与 plugin.json；Skill Stats 还要同步 update.go、installer.nsi。版本不匹配会在发布前失败。
+
+| 选项 | 结果 |
+| --- | --- |
+| dry-run | 测试、打包、安装和升级检查、生成摘要及 npm tarball、临时安装与 npx 验证，保留 Actions 产物 |
+| github | 通过相同检查后创建 GitHub Release 并重新下载校验 |
+| all | 先发布 GitHub，再通过 OIDC 发布已配置的 npm 包 |
+| retry | 用已存在的同版本 GitHub 文件重新验证，补发缺少的 npm 包，不覆盖同版本 |
+
+stable 使用 x.y.z、正式 Release、latest.yml、npm latest 和 plugins/index.json。beta 使用 x.y.z-beta.N、预发布、beta.yml、npm beta 和 plugins/beta.json。稳定宿主不读取预览索引。预览版进入稳定渠道应提升到新稳定版本。两种渠道分别使用清晰的版本，不移动已有标签。
+
+## 分工和授权
+
+- 每仓的 release.yml 只接受可信 main 的手动操作。ci.yml 负责构建，宿主 channels.yml 负责校验、打包与分发。按版本互斥，GitHub 写入和 npm OIDC 在不同任务中执行。已发布版本必须保持内容一致。重复发布失败时不要删除标签或替换二进制。
+- 官方索引由宿主的 catalog.yml 在每小时第 13、43 分钟或手动触发。校验固定仓库的资产 URL、版本、平台、SHA256 和插件协议后，只提交两个官方索引。社区包仍经评审。工具仓库不保存宿主写令牌。
+- npm 首发前先审阅 channels 中的 tarball。仅发布新建的白名单目录。工具包复用通用 ZIP 的业务代码，Sessions 将 Claude Agent SDK 固定到原项目锁定的版本，由 npm 解析依赖。请勿在 Electron 仓库根目录执行 npm publish。
+- npm 包首次创建和授权后，在每个包的 Settings → Trusted Publisher 设置 GitHub Actions，owner hongmengchen，仓库见下表，调用工作流 release.yml，不指定环境。工作流要求 Node 24 和 npm 11.6 或以上，使用 GitHub 托管 runner 和短期 OIDC。首次使用先验证自己的 npm 权限以及 npm 当前对复用工作流的约束。未配置发布者时用 github 模式。交互式审批只能由包维护人完成。
+
+| @hongmengchen 下的包 | 仓库 | 入口 |
+| --- | --- | --- |
+| harness-desk | harness-desk | hd |
+| hd-sdk | harness-desk | defineTerminal、serialize、digest |
+| create-hd-plugin | harness-desk | create-hd-plugin |
+| git-branch-manager | git-branch-manager | git-branch-manager |
+| harness-sessions | harness-sessions | harness-sessions |
+| skill-stats | skill-stats | skill-stats |
+
+## 验收
+
+下载 channels 产物。首次发布或回读时对比 npm view 的 dist.integrity 与本地 tarball 的 SHA512，检查 dist-tags 后在干净 Windows 环境执行 npx --yes --package=@hongmengchen/harness-desk@版本 hd --version --json。SDK 用 require 导入，脚手架在空目录生成 local-example。仓库 release 的 SHA256SUMS.txt 包含安装器、升级元数据、通用包或兼容的旧版可执行文件。
+
+稳定版同时生成 WinGet YAML。用 distribution/winget.ps1 -File <清单路径> 验证。发布 GitHub 后，维护人在隔离机确认安装、卸载和升级。获得外部提交授权并准备好 microsoft/winget-pkgs 的个人 fork 后，附加 -Submit 提交 PR。创建 PR、合入、winget show 可检索和 winget install 成功分别记录。macOS 尚未启用 Homebrew 渠道。

@@ -21,6 +21,27 @@
   <img src="docs/preview.png" width="100%" alt="Harness Desk · 插件管理页，可独立启停和更新三款内置工具（示例数据）">
 </picture>
 
+## 终端与脚本
+
+在左侧打开「终端」，或在工具上方选择「在终端打开」。按 Ctrl+Shift+C / V 复制粘贴，Ctrl+Shift+W 关闭，Ctrl+Shift+加减号调整字号。选择项目会更新已打开工具的筛选并指定新标签的目录，已有终端保持原目录。会话页提供原生继续入口，启动外部程序前会显示可执行文件、参数和目录。
+
+Windows x64 版本的三个工具均提供独立 ZIP。CLI 与自有 TUI 需要 PATH 中的 Node.js 24。外部工具使用本机的 LazyGit、Codex 或 Claude Code 原生可执行文件，需自行安装并登录。桌面 GUI 不要求额外安装 Node.js。
+
+安装目录的 `resources` 下有 `hd.cmd`，可将该目录加入用户 PATH。源码开发可用 `node runtime/hd.cjs`。
+
+```powershell
+hd list --json
+hd run skill-stats --project . --json -- rank --agent codex
+hd run harness-sessions --tui --project .
+hd run git-branch-manager --project . --json -- branches
+hd discover
+hd upgrade skill-stats --yes
+hd lock skill-stats
+hd unlock skill-stats
+```
+
+`hd install ID --yes`、`enable`、`disable`、`remove ID --yes` 管理插件。Desk 运行时通过本机控制接口操作。离线安装失败保留旧版本，退出 Desk 后可用 `hd rollback ID` 回退有保留记录的本地版本。仅本机可信程序可进入终端，受限网页插件无法访问终端。详见 [扩展接口](PLUGINS.md) 和 [统一发布指南](distribution/README.md)。
+
 ## 内置工具
 
 | 工具 | 用途 |
@@ -50,7 +71,7 @@
 
 使用 Windows x64 和 Node.js 24。依次运行 `npm ci`、`npm test`、`npm run build`、`npm run smoke` 和 `npm start`。构建会下载官方插件并校验 SHA256，也可设置 `PLUGIN_DIR` 指向已下载三个 ZIP 的目录。`npm run dist` 生成 NSIS 安装包。
 
-推送对应版本的 v 标签或在主分支手动运行 Windows 工作流并选择发布。流水线运行测试、构建安装包、验证插件和 0.3.0 原地升级，再发布安装包、校验值与自动更新元数据。macOS 的旧构建配置保存在 build 和 scripts 目录，本版只发布 Windows。
+在主分支运行 [Release channels](.github/workflows/release.yml)。Windows x64 为当前发布平台，保留 macOS 构建资料。
 
 安装包未做代码签名。请从官方 Releases 获取并用 `Get-FileHash` 核对 SHA256SUMS.txt。原生后台具有当前用户的本地权限，只接受官方包。第三方扩展使用隔离的网页视图。
 

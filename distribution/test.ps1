@@ -1,0 +1,47 @@
+param([string]$Packages,[string]$Output)
+$ErrorActionPreference='Stop'
+$Packages=(Resolve-Path $Packages).Path
+New-Item -ItemType Directory -Force -Path $Output|Out-Null
+$Output=(Resolve-Path $Output).Path
+$work=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $work|Out-Null
+$env:NPM_CONFIG_USERCONFIG=Join-Path $work '.npmrc'
+$env:NPM_CONFIG_REGISTRY='https://registry.npmjs.org/'
+$env:NPM_CONFIG_AUDIT='false'
+$env:NPM_CONFIG_FUND='false'
+$env:HOME=$env:USERPROFILE=$env:APPDATA=$env:LOCALAPPDATA=$work
+$env:NODE_AUTH_TOKEN=$env:NPM_TOKEN=$null
+foreach($p in Get-ChildItem $Packages -Directory){
+  $m=Get-Content (Join-Path $p.FullName 'package.json') -Raw | ConvertFrom-Json
+  if($m.name -ne "@hongmengchen/$($p.Name)" -or $m.license -ne 'MIT' -or $m.scripts){throw 'Unexpected metadata'}
+  Push-Location $p.FullName
+  try {
+    $obj=npm pack --ignore-scripts --json --pack-destination $Output |ConvertFrom-Json
+    if($LASTEXITCODE){throw 'pack'}
+    $file=Join-Path $Output $obj.filename
+    foreach($e in $obj.files){
+      if($e.path -notin ($m.files+@('README.md','package.json')) -or $e.path -match '(?i)(\.npmrc|\.env|\.pem|\.key|\.pfx|node_modules|\.git/)'){throw "Forbidden file $($e.path)"}
+    }
+    npm publish $file --dry-run --ignore-scripts --access public --tag dry-run --loglevel error |Out-Null
+    if($LASTEXITCODE){throw "publish dry-run $file"}
+  }finally{Pop-Location}
+  Push-Location $work
+  try{
+    npm install --prefix $work --ignore-scripts --no-package-lock --loglevel error $file | Out-Null
+    if($LASTEXITCODE){throw 'clean install'}
+    $module=Join-Path $work "node_modules/$($m.name)"
+    if($p.Name -eq 'hd-sdk'){
+      node -e "const x=require('@hongmengchen/hd-sdk');if(x.defineTerminal({id:'local-test',name:'Git',command:'git'}).protocol!==1)process.exit(1)"
+    }else{
+      $bin=$m.bin.psobject.Properties.Name|Select-Object -First 1
+      $answer=npx --offline --no-install $bin --version --json
+      if($LASTEXITCODE -or $answer -notmatch [regex]::Escape($m.version)){throw "version $answer"}
+      if($bin -eq 'create-hd-plugin'){
+        npx --offline --no-install $bin local-test|Out-Null
+        if(!(Test-Path 'local-test/plugin.json')){throw 'template'}
+      }
+    }
+    if($LASTEXITCODE){throw 'installed entry'}
+    "$($m.name) $($m.version) $($obj.size) bytes PASS"
+  }finally{Pop-Location}
+}

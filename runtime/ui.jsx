@@ -3,9 +3,11 @@ import {createRoot} from 'react-dom/client'
 import {Ellipsis,Blocks,Settings2,Package,RefreshCw,Monitor,Sun,Moon,Check} from 'lucide-react'
 import logo from '../assets/icon.svg'
 import './ui.css'
+import Console from './console.jsx'
+import {TerminalSquare,FolderOpen} from 'lucide-react'
 
-const icons={plugins:Blocks,settings:Settings2}
-const titles={plugins:'插件',settings:'设置'}
+const icons={terminal:TerminalSquare,plugins:Blocks,settings:Settings2}
+const titles={terminal:"终端",plugins:'插件',settings:'设置'}
 function Icon({id,tool}){
   const C=icons[id]||Package
   return tool?.art ? <img src={tool.art} alt="" width="26" height="26"/>:<C size={21} strokeWidth={1.7}/>
@@ -43,9 +45,16 @@ function App(){
       <Icon id={id} tool={tool}/><span>{titles[id]||tool?.contributes?.label||title}</span>{id==='settings'&&s.update==='ready'&&<i/>}</button>
   }
   return <div className={desk?'desk':'solo'}>
-    {desk?<nav><img className="product" src={logo} title={s.name} alt={s.name}/><hr/>{enabled.map(t=>nav(t.id,t.name))}<div className="space"/>{nav('plugins')}{nav('settings')}</nav>:
+    {desk?<nav><img className="product" src={logo} title={s.name} alt={s.name}/><hr/>{enabled.map(t=>nav(t.id,t.name))}{nav("terminal")}<div className="space"/>{nav('plugins')}{nav('settings')}</nav>:
       <header><img src={logo} width="22" alt=""/><strong>{s.name}</strong><div className="space"/><button onClick={()=>run('select',current?'settings':tools[0].id)}><Settings2 size={16}/>{current?'设置':'返回工具'}</button></header>}
     <main>
+      {desk&&current&&<div className="desk-bar">
+        <button className="directory" title={s.project} onClick={()=>run('project')}><FolderOpen size={14}/> {s.project||'选择项目'}</button>
+        {s.project&&<button onClick={()=>run('project','clear')}>全部</button>}
+        <div className="space"/>
+        {s.launchers?.some(t=>t.id===active)&&<button onClick={()=>run('terminal',active)}><TerminalSquare size={15}/>在终端打开</button>}
+      </div>}
+      {desk&&<Console s={s} run={run}/>}
       {center&&<article>
         <div className="row"><h1>插件管理</h1><div className="space"/><button disabled={!!working} onClick={()=>run('discover')}><RefreshCw size={15}/>{working==='discover'?'正在获取目录…':'检查更新'}</button></div>
         <div className="tabs">{['plugins','discover'].map((id,i)=><button key={id} aria-pressed={active===id} disabled={!!working} onClick={async()=>{await run('select',id);if(i)run('discover')}}>{i?'发现':'已安装'}</button>)}</div>
@@ -81,8 +90,8 @@ function App(){
           <button className="primary" disabled={['checking','downloading'].includes(s.update)} onClick={()=>run('update')}>{({ready:'重启更新',available:'下载更新'})[s.update]||'检查更新'}</button></section>
         {['autoDownload','onExit','autoInstall'].map((key,i)=><section key={key}><label><input type="checkbox" checked={settings.updates[key]??(key==='onExit')} onChange={e=>run('setting',key,e.target.checked)}/>{['发现新版本时自动下载','退出应用时安装已下载的更新','窗口隐藏且空闲 5 分钟后自动更新并重启'][i]}</label></section>)}
       </article>}
-      {!center&&active!=='settings'&&<div className="empty"><Icon id={active}/>{current?.error||'正在加载…'}{current?.error&&<button onClick={()=>run('select',active)}>重试</button>}</div>}
-      {error&&<aside role="alert">{error}</aside>}
+      {!center&&active!=='terminal'&&active!=='settings'&&<div className="empty"><Icon id={active}/>{current?.error||'正在加载…'}{current?.error&&<button onClick={()=>run('select',active)}>重试</button>}</div>}
+      {error&&<button style={{position:'fixed',top:3,right:10,zIndex:100}} role='alert' onClick={()=>fail('')}>{error} ×</button>}
     </main>
     <footer><Check size={13}/>{desk?enabled.length+' 个插件已启用':s.name+'  v'+s.version}<div className="space"/>{enabled.some(t=>t.contributes?.schedule)&&s.running+' 个定时任务运行中'}</footer>
   </div>

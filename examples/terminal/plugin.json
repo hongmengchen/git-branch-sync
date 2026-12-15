@@ -1,0 +1,10 @@
+{
+  "id": "local-git-view",
+  "name": "Git status",
+  "protocol": 1,
+  "version": "1.0.0",
+  "engines": { "harnessDesk": "^1.2.0" },
+  "permissions": ["terminal"],
+  "platforms": ["win32-x64", "linux-x64", "darwin-arm64"],
+  "entries": { "tui": { "runtime": "external", "command": "git", "args": ["status", "--short", "--branch"] } }
+}

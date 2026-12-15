@@ -1,0 +1,16 @@
+.console:not([hidden]){height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+.terminal-tabs,.term-tab,.terminal-actions,.desk-bar{display:flex;align-items:center}
+.terminal-tabs,.terminal-actions{overflow:auto;border-bottom:1px solid var(--line);background:var(--panel)}
+.term-tab{padding:4px 4px 4px 8px;border-right:1px solid var(--line);border-top:2px solid transparent}
+.term-tab[data-on=true]{border-top-color:var(--accent);background:var(--base)}
+.term-tab button,.terminal-actions button{padding:5px 7px;background:none;border:0}
+.terminal-actions,.desk-bar{padding:6px 14px;gap:7px;min-height:42px;color:var(--muted);font-size:12px}
+.terminal-actions span{border-left:1px solid var(--line);padding:0 7px 0 15px}
+.terminal-body{min-height:0;position:relative}
+.terminal-pane{position:absolute;inset:0;background:#15171c;padding:12px 8px 6px 14px}
+.term-intro{display:grid;gap:10px;justify-items:center;align-content:center;height:100%;padding:32px}
+.term-path,.desk-bar .directory{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.term-path{padding:6px 14px;background:#15171c;color:#a5abb7;font:12px Consolas,monospace}
+.desk-bar{height:44px;border-bottom:1px solid var(--line)}
+.desk-bar .directory{display:block;max-width:55vw}
+.desk main>aside{position:fixed;bottom:30px;right:20px;max-width:600px;background:var(--panel);padding:14px;border-radius:8px;z-index:20}

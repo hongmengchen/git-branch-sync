@@ -40,7 +40,58 @@ let scheduledId,installing=false
 let win,tray,quitting=false,settings,installed,active,legacyMode,gitState={},working=''
 let update='idle',updateText='',catalog=[],builtins=[]
 const live=new Map(),errors=new Map()
-const pinned=new Set(['plugins','settings','discover'])
+const pinned=new Set(['plugins','settings','discover','terminal'])
+const entries=require('./entries.cjs')
+const {locals}=require('./local.cjs')
+const {Terminals}=require('./terminals.cjs')
+const terminals=new Terminals(msg=>{if(win&&!win.isDestroyed())win.webContents.send('terminal',msg)})
+let control
+function launchers(){
+  if(!desk)return []
+  const result=[]
+  for(const {id,name} of catalog){
+    if(!installed[id]?.enabled||installed[id].web)continue
+    try{if(readManifest(locationFor(id,installed[id]),id,installed[id].version).entries?.tui)result.push({id,name})}catch{}
+  }
+  return [...result,...entries.builtins,...locals(dir).filter(t=>t.enabled)].map(({id,name})=>({id,name}))
+}
+async function approved(message,detail){
+ if(smoke)return true
+ return (await dialog.showMessageBox(win,{title:'Harness Desk',message,detail,buttons:['取消','继续'],defaultId:0,cancelId:0})).response===1
+}
+async function openTerminal(id,project=settings.project,extra=[]){
+ const native=[...entries.builtins,...locals(dir).filter(t=>t.enabled)].find(e=>e.id===id)
+ let name,spec
+ if(native){
+   name=native.name
+   spec=entries.external(native,project,extra)
+   if(!await approved('以当前用户权限运行 '+name+'？',spec.file+' '+JSON.stringify(spec.args)+'\n'+spec.cwd))return
+ }else{
+   const item=installed[id]
+   if(!item?.enabled||item.web||!catalog.some(t=>t.id===id))throw Error('不可用的终端入口')
+   const root=locationFor(id,item)
+   const m=readManifest(root,id,item.version)
+   spec=entries.nodeEntry(root,m,'tui',project)
+   name=m.name
+ }
+ await select('terminal')
+ return terminals.open(id,name,spec)
+}
+function contextFor(id,ctx){
+ const t=live.get(id)
+ if(t&&!installed[id]?.web&&t.manifest.contributes?.events?.includes('project'))t.view.webContents.send('tool:project',ctx)
+}
+async function route(e,kind,data){
+ const from=[...live.values()].find(t=>t.view.webContents===e.sender)
+ if(!desk||!from||from.manifest.type==='web'||active!==from.manifest.id||e.senderFrame!==e.sender.mainFrame||!from.manifest.contributes?.links?.includes(kind))throw Error('未授权跳转')
+ if(kind==='resume')return openTerminal(data.agent,data.project,entries.sessionArgs(data.agent,data.id))
+ const target=catalog.find(x=>installed[x.id]?.enabled&&!installed[x.id]?.web&&x.contributes?.provides===kind)
+ if(!target)throw Error('目标插件未安装或已停用')
+ if(kind==='session')entries.sessionArgs(data.agent,data.id)
+ const project=data.project?entries.project(data.project):''
+ if(!await approved('打开 '+target.name+'？',project||data.id))return
+ await select(target.id);contextFor(target.id,{project,id:data.id,agent:data.agent})
+}
 
 function read(file,fallback){
   try{return JSON.parse(fs.readFileSync(file,'utf8'))}
@@ -52,7 +103,7 @@ function save(file,data){
   fs.renameSync(file+'.tmp',file)
 }
 function jobs(){return Object.values(gitState.jobs||{})}
-function busy(){return jobs().some(x=>x.busy)||[...live.values()].some(x=>x.service?.pending.size)}
+function busy(){return terminals.tabs.size>0||jobs().some(x=>x.busy)||[...live.values()].some(x=>x.service?.pending.size)}
 const artwork=new Map()
 function iconFor(id,current){
   if(!current?.version||current.web)return
@@ -69,7 +120,7 @@ function iconFor(id,current){
   return artwork.get(key)
 }
 function snapshot(){
-  return {desk,name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,
+  return {desk,project:settings.project,launchers:launchers(),name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,
     running:jobs().filter(x=>x.running).length,
     tools:catalog.map(item=>{
       const current=installed[item.id]
@@ -90,7 +141,7 @@ function refreshTray(){
 }
 function layout(){
   const [width,height]=win.getContentSize()
-  const x=desk?72:0,y=desk?0:44
+  const x=desk?72:0,y=44
   for(const [id,{view}] of live){
     view.setBounds({x,y,width:Math.max(1,width-x),height:Math.max(1,height-y-26)})
     view.setVisible(active===id && !errors.has(id))
@@ -166,7 +217,7 @@ async function start(id,item=installed[id]){
     if(manifest.contributes?.migrateMode && legacyMode!==null)await tool.service.call('mode',legacyMode!=='false',true)
     await wc.loadFile(path.join(root,manifest.ui))
     for(let tries=0;tries<60;tries++){
-      if(await wc.executeJavaScript("!!window.desk && !!document.body.innerText.trim()"))return
+      if(await wc.executeJavaScript("!!window.desk && !!document.body.innerText.trim()")){if(settings.project)contextFor(id,{project:settings.project});return}
       await delay(100)
     }
     throw Error('页面未能启动')
@@ -199,6 +250,7 @@ async function manage(action,id){
   const entry=catalog.find(x=>x.id===id)
   if(!entry || !desk || pinned.has(id))throw Error('未知插件')
   const old=installed[id]
+  if(action==='unlock'&&old?.version){old.locked=false;persist();return}
   if(action==='lock'&&old?.version){
     if(!old.local&&!old.locked){
       const copy=locationFor(id,{...old,local:true})
@@ -214,7 +266,8 @@ async function manage(action,id){
     else if(await grant(entry))old.grants=['clipboard.write']
     persist();return
   }
-  if(live.get(id)?.service.pending.size || (id===scheduledId&&jobs().some(j=>j.busy)))throw Error('请等待操作完成')
+  if(live.get(id)?.service?.pending.size || (id===scheduledId&&jobs().some(j=>j.busy)))throw Error('请等待操作完成')
+  if(['disable','remove','install'].includes(action)&&[...terminals.tabs.values()].some(t=>t.tab.tool===id))throw Error('请先关闭此工具正在运行的终端')
   if(action==='disable'||action==='remove'){
     await stop(id);errors.delete(id)
     installed[id]=action==='remove'?{removed:true}:{...old,enabled:false}
@@ -232,6 +285,7 @@ async function manage(action,id){
   if(old?.version&&!semver.gt(entry.version,old.version))throw Error('已是最新版')
   const builtin=builtins.find(x=>x.id===id&&x.version===entry.version)
   const next={version:entry.version,enabled:old?.version?old.enabled:true,local:!builtin,web:!!entry.web,sha256:entry.sha256}
+  if(old?.version){const {previous,...prev}=old;next.previous=prev}
   const target=locationFor(id,next)
   if(!builtin){
     const bytes=smoke?require('./smoke.cjs').download(entry):entry.web?await community.download(entry):await download(entry)
@@ -250,7 +304,7 @@ async function manage(action,id){
       fs.renameSync(stage,target)
     }finally{fs.rmSync(stage,{recursive:true,force:true})}
   }
-  if(live.get(id)?.service.pending.size || (id===scheduledId&&jobs().some(j=>j.busy)))throw Error('请等待操作完成后重试')
+  if(live.get(id)?.service?.pending.size || (id===scheduledId&&jobs().some(j=>j.busy)))throw Error('请等待操作完成后重试')
   const loaded=live.has(id)
   await stop(id)
   if(loaded&&!old?.web)await delay(2700)
@@ -323,6 +377,13 @@ function initUpdates(){
 }
 async function host(action,id,value){
   if(action==='state')return snapshot()
+  if(action==='copy'&&typeof value==='string'&&value.length<=1e6)return clipboard.writeText(value)
+  if(action==='paste')return clipboard.readText().slice(0,1e6)
+  if(action==='close-terminal'){
+    if(!terminals.tabs.has(id))return true
+    if(!await approved('关闭终端？','正在运行的任务将被终止。'))return false
+    await terminals.close(id);return true
+  }
   if(working||installing||quitting)throw Error('请等待当前操作完成')
   if(action==='update'){
     if(!app.isPackaged)throw Error('安装版支持应用内更新')
@@ -334,6 +395,14 @@ async function host(action,id,value){
   working=action;notify()
   try{
     if(action==='select')await select(id)
+    else if(desk&&action==='terminal')return await openTerminal(id)
+    else if(desk&&action==='project'){
+      const result=id==='clear'?{filePaths:['']} : await dialog.showOpenDialog(win,{properties:['openDirectory']})
+      if(result.canceled)return
+      settings.project=result.filePaths[0]
+      save(settingsFile,settings)
+      for(const key of live.keys())contextFor(key,{project:settings.project})
+    }
     else if(action==='setting'){
       if(id==='theme'&&['system','dark','light'].includes(value))settings.theme=nativeTheme.themeSource=value
       if(['autoDownload','autoInstall','onExit'].includes(id)&&typeof value==='boolean')settings.updates[id]=value
@@ -374,8 +443,12 @@ async function init(){
   Menu.setApplicationMenu(null)
   win=new BrowserWindow({width:1240,height:812,minWidth:desk?970:880,minHeight:620,title:pkg.productName,
     show:false,icon:path.join(__dirname,'../assets/icon.png'),
-    webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs')}})
+    webPreferences:{backgroundThrottling:!smoke,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs')}})
   harden(win.webContents)
+  ipcMain.on('terminal-input',(e,id,data)=>{
+    if(e.sender===win.webContents&&e.senderFrame===e.sender.mainFrame&&active==='terminal'&&data)terminals.send(id,data)
+  })
+  ipcMain.handle('route',route)
   ipcMain.handle('host',(e,...args)=>{
     if(e.sender!==win.webContents||e.senderFrame!==e.sender.mainFrame)throw Error('无效窗口')
     return host(...args)
@@ -410,6 +483,12 @@ async function init(){
     try{await start(scheduledId)}catch(e){errors.set(scheduledId,e.message)}
   }
   await host('select',installed[settings.lastTool]?.enabled?settings.lastTool:catalog.find(x=>installed[x.id]?.enabled)?.id||'plugins')
+  if(desk&&!smoke)control=require('./bridge.cjs').serve(dir,async(action,id)=>{
+    if(action==='refresh-local'){if(!locals(dir).find(e=>e.id===id)?.enabled)await terminals.shutdown(id);notify();return}
+    if(action==='lock'&&installed[id]?.locked)return
+    if(action==='disable'||action==='remove'){if(active===id)await host('select','plugins')}
+    await host(action,id)
+  })
   initUpdates()
   if(smoke){
     await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed})
@@ -434,6 +513,12 @@ else {
       dialog.showMessageBox(win,{message:'Git 任务进行中，请在操作完成后退出。'})
       return
     }
+    if(!quitting&&terminals.tabs.size){
+      e.preventDefault()
+      approved('退出 Harness Desk？','所有活动终端将关闭。').then(async ok=>{if(ok){quitting=true;await terminals.shutdown();app.quit()}})
+      return
+    }
+    control?.close()
     quitting=true
     for(const id of live.keys())stop(id).catch(()=>{})
   })
