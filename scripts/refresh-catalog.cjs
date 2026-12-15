@@ -44,6 +44,14 @@ async function refresh(){
       if(manifest.protocol!==1||!manifest.platforms?.includes('win32-x64')||
         !['cli','tui'].every(k=>manifest.entries?.[k]?.file==='cli.cjs'&&manifest.entries[k].runtime==='node')||
         !fs.existsSync(path.join(root,'cli.cjs')))throw Error('Invalid native entry')
+      if(item.nativeTui){
+        const file=item.id+'_windows_amd64.exe'
+        const exe=release.assets.find(a=>a.name===file)
+        if(manifest.native?.file!==item.id+'.exe'||manifest.repository!=='hongmengchen/'+item.id||
+          !exe?.digest||exe.digest!=='sha256:'+manifest.native.sha256||
+          exe.digest!=='sha256:'+require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(root,manifest.native.file))).digest('hex'))
+          throw Error('Terminal binary differs from release: '+item.id)
+      }
       Object.assign(item,next,{name:manifest.name,description:manifest.description,contributes:manifest.contributes||item.contributes})
     if(beta)preview.push(item)
     }finally{fs.rmSync(root,{force:true,recursive:true})}

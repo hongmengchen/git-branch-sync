@@ -107,6 +107,44 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
     }
   }
   if(desk){
+    // Only run explicitly supplied, checksum-pinned terminal packages in an isolated home.
+    if(process.env.HD_TERMINAL_ZIPS){
+      const home=process.env.USERPROFILE
+      fs.writeFileSync(path.join(home,'.npmrc'),'# empty profile\n')
+      const rows=catalog.filter(t=>t.nativeTui)
+      assert.ok(rows.length)
+      for(const entry of rows){
+        const {id}=entry
+        const bytes=fs.readFileSync(path.join(process.env.HD_TERMINAL_ZIPS,id+'-plugin.zip'))
+        exports.download=()=>bytes
+        await host('install',id)
+        await host('select',id)
+        const view=live.get(id).view.webContents
+        const guide=()=>view.executeJavaScript('document.body.innerText')
+        for(let i=0;i<60&&!(await guide()).includes('校验通过');i++)await delay(100)
+        assert.match(await guide(),/程序校验通过/)
+        const tab=await host('terminal',id)
+        const wc=win.webContents
+        const read=()=>wc.executeJavaScript("document.querySelector('.terminal-pane:not([hidden]) .xterm-rows')?.textContent || ''")
+        for(let i=0;i<100&&!(await read()).includes('Harness Desk');i++)await delay(100)
+        assert.match(await read(),/Harness Desk/)
+        await assert.rejects(host('disable',id),/关闭/)
+        await host('select','plugins')
+        await host('select','terminal')
+        await wc.executeJavaScript("window.host.send("+JSON.stringify(tab)+",{input:'\\x1b'})")
+        for(let i=0;i<60&&!(await read()).includes('已退出');i++)await delay(100)
+        assert.match(await read(),/已退出\s*·\s*0/)
+        await host('select','plugins')
+        await host('lock',id)
+        await assert.rejects(host('install',id),/锁定/)
+        await host('unlock',id)
+        await host('disable',id)
+        await host('enable',id)
+        await host('remove',id)
+        assert.equal(live.has(id),false)
+        console.log(id,'embedded terminal, tab retention, Esc and lifecycle passed')
+      }
+    }
     // Exercise the real update transaction using a local protocol fixture.
     const entry={id:'sample-tool',name:'Example',version:'1.0.0'}
     catalog.push(entry)

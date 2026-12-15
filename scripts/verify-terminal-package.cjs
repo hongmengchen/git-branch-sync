@@ -1,0 +1,60 @@
+// Exercise a trusted, reviewed ZIP on Windows without using a developer's home or credentials.
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const fs = require('node:fs')
+const os = require('node:os')
+const {createHash} = require('node:crypto')
+const {execFileSync,spawnSync} = require('node:child_process')
+const {setTimeout:delay} = require('node:timers/promises')
+const {unpack} = require('../runtime/catalog.cjs')
+const {nodeEntry,envFor} = require('../runtime/entries.cjs')
+const pty = require('node-pty')
+
+async function check(file) {
+  const bytes = fs.readFileSync(file)
+  const id = path.basename(file).replace(/-plugin\.zip$/,'')
+  const manifest = JSON.parse(new (require('adm-zip'))(bytes).readAsText('plugin.json'))
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const trusted = require('../plugins/index.json').find(t => t.id === id)
+  if (!process.argv.includes('--local-build')) assert.equal(trusted?.sha256,sha256)
+  const home = fs.mkdtempSync(path.join(os.tmpdir(),'desk-terminal-'))
+  const env = {...envFor(),HOME:home,USERPROFILE:home,APPDATA:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home}
+  fs.writeFileSync(path.join(home,'.npmrc'),'# empty test profile\n')
+  const root = path.join(home,'plugin')
+  const m = unpack(bytes,{id,name:manifest.name,version:manifest.version,sha256},root)
+  const exe = path.join(root,id+'.exe')
+  const opts = {cwd:home,windowsHide:true,encoding:'utf8',env,timeout:10000}
+  const native = JSON.parse(execFileSync(exe,['--plugin-manifest'],opts))
+  assert.equal(native.id,id)
+  assert.equal(native.version,m.version)
+  assert.equal(native.repository,'hongmengchen/'+id)
+  assert.equal(native.engines.harnessTerminal,1)
+  const cli = nodeEntry(root,m,'cli',home,['--version','--json'])
+  assert.deepEqual(JSON.parse(execFileSync(cli.file,cli.args,opts)),{id,version:m.version})
+  assert.equal(spawnSync(cli.file,[cli.args[0],'cli','env'],opts).status,2)
+  const spec = nodeEntry(root,m,'tui',home)
+  const term = pty.spawn(spec.file,spec.args,{env,cwd:home,cols:120,rows:32,useConpty:true,name:'xterm-256color'})
+  let output='',exit
+  term.onData(chunk=>{output+=chunk})
+  term.onExit(e=>{exit=e.exitCode})
+  try {
+    for(let i=0;i<100&&exit===undefined&&!output.includes('Harness Desk');i++)await delay(100)
+    const clean=output.replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').replace(/\s+/g,' ')
+    assert.match(clean,/Harness Desk/,id+' TUI failed: '+clean.slice(0,240))
+    assert.equal(exit,undefined)
+    term.write('\x1b')
+    for(let i=0;i<50&&exit===undefined;i++)await delay(100)
+    assert.equal(exit,0,id+' did not exit normally')
+  } finally {
+    if(exit===undefined)term.kill()
+  }
+  assert.equal(fs.readFileSync(path.join(home,'.npmrc'),'utf8'),'# empty test profile\n')
+  fs.appendFileSync(exe,'tampered')
+  assert.equal(spawnSync(cli.file,cli.args,opts).status,1)
+  console.log(id,m.version,'manifest, CLI, ConPTY, Esc and tamper checks passed')
+}
+;(async()=>{
+  const files = process.argv.slice(2).filter(x=>x!=='--local-build')
+  assert.ok(files.length)
+  for(const file of files)await check(file)
+})().then(()=>process.exit(0),e=>{console.error(e);process.exit(1)})

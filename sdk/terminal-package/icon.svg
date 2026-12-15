@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+<rect x="1" y="1" width="38" height="38" rx="11" fill="COLOR"/>
+<path d="M8 11V8h6M32 29v3h-6" stroke="#fff" stroke-opacity=".7" fill="none" stroke-width="1.8"/>
+<text x="20" y="27" font-size="21" font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle" fill="white">LETTER</text>
+</svg>
