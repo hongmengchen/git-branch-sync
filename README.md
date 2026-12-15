@@ -34,3 +34,7 @@
 推送对应版本的 v 标签或在主分支手动运行 Windows 工作流并选择发布。流水线运行测试、构建安装包、验证插件和 0.3.0 原地升级，再发布安装包、校验值与自动更新元数据。macOS 的旧构建配置保存在 build 和 scripts 目录，本版只发布 Windows。
 
 安装包未做代码签名。请从官方 Releases 获取并用 `Get-FileHash` 核对 SHA256SUMS.txt。插件后台具有当前用户的本地权限，请仅使用受信任的官方包。
+
+## 构建依赖
+
+使用 Node.js 24 和 npm，保留仓库的 .npmrc。项目显式声明所需的 peer 依赖，跳过未使用的 Squirrel.Windows 打包链。lockfile 固定 NSIS 使用的 ASAR、glob、tar 和 minimatch 修复版本。升级 electron-builder 时复核 overrides 和应用所需的 peer 依赖，运行 `npm audit` 和 Windows 工作流。该工作流会校验 latest.yml 中的版本、安装包名称与 SHA512 以及增量更新文件。
