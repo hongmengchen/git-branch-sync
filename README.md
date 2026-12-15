@@ -2,7 +2,7 @@
 
 在同一个 Windows 窗口里管理 Git 分支、阅读本地 Agent 会话、查看 Skill 使用情况。切换工具会保留已打开的页面，分栏可以拖动，也可以聚焦分隔线后用左右键调整。
 
-[下载 Windows x64 安装包](https://github.com/hongmengchen/harness-desk/releases/download/v1.1.0/Harness-Desk-Setup-1.1.0.exe) · [版本和校验值](https://github.com/hongmengchen/harness-desk/releases/latest) · [插件开发](PLUGINS.md) · [MIT](LICENSE)
+[下载 Windows x64 安装包](https://github.com/hongmengchen/harness-desk/releases/download/v1.1.1/Harness-Desk-Setup-1.1.1.exe) · [版本和校验值](https://github.com/hongmengchen/harness-desk/releases/latest) · [插件开发](PLUGINS.md) · [MIT](LICENSE)
 
 ## 内置工具
 

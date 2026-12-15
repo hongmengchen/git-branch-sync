@@ -27,7 +27,7 @@ async function run(){
   const app=await _electron.launch({executablePath:exe,timeout:45000})
   const window=await app.firstWindow()
   const version=await app.evaluate(({app})=>app.getVersion())
-  assert.equal(version,'1.0.0')
+  assert.equal(version,'1.1.0')
   app.process().stderr.on('data',data=>console.log(data.toString().slice(0,400)))
   console.log('Packaged',await app.evaluate(({app})=>app.isPackaged))
   let previous,checked=false,downloaded=false
@@ -56,7 +56,7 @@ async function run(){
     }
     if(i===30)console.log(await window.locator('body').innerText())
   }
-  const install=window.getByRole('button',{name:'重启并安装'})
+  const install=window.getByRole('button',{name:'重启更新',exact:true})
   await install.waitFor({timeout:8000})
   console.log('Downloaded installer via installed app',version)
   const closed=app.waitForEvent('close',{timeout:60000})

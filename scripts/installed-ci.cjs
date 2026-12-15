@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const net = require('node:net')
 const {setTimeout:delay} = require('node:timers/promises')
-if (process.env.GITHUB_ACTIONS !== 'true' || process.platform !== 'win32') throw Error('Windows CI only')
+if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.platform !== 'win32') throw Error('Hosted Windows CI only')
 const {_electron} = require('playwright-core')
 const host = require('../package.json')
 const tool = require('../plugins/index.json').find(x => x.contributes?.schedule)
@@ -26,7 +26,29 @@ async function launch(executablePath,version) {
     if(!state || state.working || state.active!==tool.id)continue
     const current=state.tools.find(t=>t.id===tool.id)
     assert.equal(current.error,undefined)
-    assert.equal(current.current,tool.version)
+    if(state.desk && process.env.BASELINE){
+      assert.equal(current.current,'1.1.0')
+      const hostCall=(...args)=>win.evaluate(a=>window.host.invoke(...a),args)
+      await hostCall('setting','onExit',false)
+      await hostCall('select','plugins')
+      for(let tries=0;tries<10;tries++){
+        await hostCall('discover')
+        const row=(await hostCall('state')).tools.find(t=>t.id===tool.id)
+        if(row.newer && row.version===tool.version){
+          assert.equal(row.sha256,tool.sha256)
+          console.log('Discovered verified release',row.id,row.version,row.sha256)
+          break
+        }
+        if(tries===9)throw Error('New version missing from public index')
+        await delay(10000)
+      }
+      await hostCall('install',tool.id)
+      await hostCall('select',tool.id)
+      const updated=(await hostCall('state')).tools.find(t=>t.id===tool.id)
+      assert.equal(updated.current,tool.version)
+      assert.equal(updated.error,undefined)
+      console.log('In-app plugin update complete on Desk',version)
+    }else assert.equal(current.current,tool.version)
     console.log(state.name,version,'ready')
     return app
   }
@@ -40,7 +62,7 @@ function clients(){
     socket.setTimeout(5000,()=>socket.destroy(Error('Status timed out')))
     socket.on('error',reject)
     socket.once('connect',()=>socket.write(JSON.stringify({protocol:1,id:'probe',method:'$status',args:[]})+'\n'))
-    require('node:readline').createInterface({input:socket}).on('line',line=>{
+    require('node:readline').createInterface({input:socket}).on('error',reject).on('line',line=>{
       const message=JSON.parse(line)
       if(message.id!=='probe')return
       socket.destroy()
@@ -48,11 +70,48 @@ function clients(){
     })
   })
 }
+function fixture(){
+  const root=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,'desk-sync-'))
+  const source=path.join(root,'origin'),client=path.join(root,'client')
+  const git=(...args)=>require('node:child_process').execFileSync('git',args,{cwd:root,windowsHide:true,encoding:'utf8'}).trim()
+  const commit=()=>git('-C',source,'-c','user.name=CI','-c','user.email=ci@example.com','commit','--allow-empty','-m','advance')
+  git('init','-b','main',source)
+  commit()
+  git('clone',source,client)
+  const config=path.join(require('node:os').homedir(),'.config','hmck',tool.id)
+  fs.mkdirSync(config,{recursive:true})
+  fs.writeFileSync(path.join(config,'settings.json'),JSON.stringify({repos:[{path:client,branch:'main',minutes:1,enabled:false}]}),{flag:'wx'})
+  return async app=>{
+    const invoke=method=>app.evaluate(async({webContents},[action,folder])=>{
+      const wc=webContents.getAllWebContents().find(x=>x.getURL().includes('/git-branch-manager/')&&x.getURL().endsWith('/dist/index.html'))
+      if(!wc)throw Error('Git view missing')
+      return wc.executeJavaScript('window.desk.invoke('+JSON.stringify(action)+','+JSON.stringify(folder)+')')
+    },[method,client])
+    for(const action of ['sync','toggle','interval']){
+      commit()
+      const expected=git('-C',source,'rev-parse','HEAD')
+      if(action!=='interval')await invoke(action)
+      for(let i=0;i<90;i++){
+        await delay(1000)
+        const job=(await invoke('initial')).state.jobs[client]
+        if(!job.busy && git('-C',client,'rev-parse','HEAD')===expected){
+          console.log('Fast-forward verified',action,job.syncResult.message)
+          break
+        }
+        if(i===89)throw Error('No fast-forward on '+action+' '+job.syncResult?.message)
+      }
+    }
+    await invoke('toggle')
+  }
+}
 async function run(){
-  const desk=await launch(process.env.DESK,host.version)
+  const sync=fixture()
+  // Branch settings belong to the fixture, no personal repositories are loaded.
+  const desk=await launch(process.env.DESK,process.env.BASELINE||host.version)
   assert.equal(await clients(),1)
   const git=await launch(process.env.BRANCH,tool.version)
   assert.equal(await clients(),2)
+  await sync(desk)
   await desk.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close())
   await delay(800)
   assert.equal(await desk.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isVisible()),false)

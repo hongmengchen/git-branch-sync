@@ -1,16 +1,24 @@
 name: Verify published Windows apps
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      upgrade_plugin:
+        type: boolean
+        description: Verify catalog upgrade from installed Desk 1.1.0
+        default: false
 permissions:
   contents: read
 jobs:
   shared:
+    env:
+      BASELINE: ${{ inputs.upgrade_plugin && '1.1.0' || '' }}
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Download verified releases into disposable runner
@@ -18,6 +26,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $app = Get-Content package.json -Raw | ConvertFrom-Json
+          if ($env:BASELINE) { $app.version = $env:BASELINE }
           $scheduler = (Get-Content plugins/index.json -Raw | ConvertFrom-Json) | Where-Object { $_.contributes.schedule }
           foreach ($project in @($app.name, $scheduler.id)) {
             $version = if ($project -eq $app.name) { $app.version } else { $scheduler.version }
