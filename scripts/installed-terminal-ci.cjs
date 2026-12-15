@@ -6,13 +6,14 @@ const {setTimeout:delay} = require('node:timers/promises')
 if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.GITHUB_ACTIONS !== 'true' || process.platform !== 'win32') throw Error('Hosted Windows only')
 const {_electron} = require('playwright-core')
 const expected = require('../plugins/index.json').filter(row => row.nativeTui)
-const {envFor} = require('../runtime/entries.cjs')
 async function test(){
   assert.ok(expected.length)
-  const home=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,'hd-terminal-'))
-  const env={...envFor(),HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home}
-  fs.writeFileSync(path.join(home,'.npmrc'),'# empty profile\n')
-  const app=await _electron.launch({executablePath:process.env.DESK,env,timeout:45000})
+  // Use the disposable runner's Windows profile, as in installed-ci.cjs.
+  // Electron also uses Windows known folders outside HOME/APPDATA.
+  const home=require('node:os').homedir()
+  fs.writeFileSync(path.join(home,'.npmrc'),'# empty profile\n',{flag:'wx'})
+  assert.ok(process.env.DESK)
+  const app=await _electron.launch({executablePath:process.env.DESK,timeout:45000})
   try{
     const win=await app.firstWindow()
     const call=(...args)=>win.evaluate(args=>window.host.invoke(...args),args)
@@ -33,6 +34,7 @@ async function test(){
       await delay(15000)
     }
     for(const {id,name,version} of expected){
+      console.log('Installing',id)
       await call('install',id)
       await call('select',id)
       const current=(await call('state')).tools.find(t=>t.id===id)
@@ -42,6 +44,7 @@ async function test(){
       await win.getByRole('button',{name:'在终端打开',exact:true}).click()
       const pane=win.locator('.terminal-pane:not([hidden])')
       await win.waitForFunction(()=>document.querySelector('.terminal-pane:not([hidden]) .xterm-rows')?.textContent.includes('Harness Desk'),null,{timeout:15000})
+      console.log('Terminal ready',id)
       await assert.rejects(call('disable',id),/关闭/)
       await call('select','plugins')
       await call('select','terminal')
