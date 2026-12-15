@@ -21,6 +21,27 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
     assert.equal(await wc.executeJavaScript('typeof require'),'undefined')
     const text=await wc.executeJavaScript('document.body.innerText')
     console.log(id,text.slice(0,70))
+    if(t.manifest.entries?.tui&&t.manifest.methods.includes('GetStats')){
+      const folder=path.join(process.env.CODEX_HOME,'sessions')
+      fs.mkdirSync(folder,{recursive:true})
+      const record={timestamp:new Date().toISOString(),type:'response_item',payload:{type:'function_call',call_id:'c1',name:'shell_command',arguments:JSON.stringify({command:'cat /local/skills/fixture-review/SKILL.md'})}}
+      fs.writeFileSync(path.join(folder,'test.jsonl'),[
+        {type:'session_meta',payload:{id:'synthetic',cwd:fs.realpathSync.native(folder)}},
+        {type:'event_msg',payload:{type:'task_started',turn_id:'turn1'}},record,record
+      ].map(row=>JSON.stringify(row)).join('\n'))
+      await wc.executeJavaScript("document.getElementById('refresh').click()")
+      for(let i=0;i<50;i++){
+        if(await wc.executeJavaScript("document.getElementById('total').textContent==='1'"))break
+        await delay(100)
+      }
+      assert.equal(await wc.executeJavaScript("document.getElementById('total').textContent"),'1')
+      const {execFileSync}=require('node:child_process')
+      const cli=path.resolve(__dirname,'../bundled',id,'cli.cjs')
+      const stats=JSON.parse(execFileSync('node',[cli,'rank','--project',folder,'--json'],{encoding:'utf8',windowsHide:true}))
+      assert.equal(stats.Total,1)
+      assert.equal(stats.Ranks[0].Skill,'fixture-review')
+      assert.equal(JSON.parse(execFileSync('node',[cli,'rank','--project',process.env.CODEX_HOME,'--json'],{encoding:'utf8',windowsHide:true})).Total,0)
+    }
     if(t.manifest.entries?.tui){
       const tab=await host('terminal',id)
       await delay(1400)
@@ -31,6 +52,11 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
         output=await read()
         if(output.includes('搜索'))break
         await delay(200)
+      }
+      if(t.manifest.methods.includes('GetStats')){
+        for(let i=0;i<60&&!output.includes('fixture-review');i++){await delay(100);output=await read()}
+        assert.match(output,/1\s+fixture-review/)
+        console.log('Three surfaces agree on one synthetic turn; adjacent project excluded')
       }
       assert.match(output,/搜索/,id+' terminal: '+output.slice(0,150))
       await host('select','settings')
@@ -53,7 +79,7 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
     }
     if(t.manifest.methods.includes('GetStats')){
       await t.service.call('Scan','','')
-      assert.equal((await t.service.call('GetStats',{})).Total,0)
+      assert.equal((await t.service.call('GetStats',{})).Total,t.manifest.entries?.tui?1:0)
       assert.match(text,/排行/)
     }
     await host('select','settings')
