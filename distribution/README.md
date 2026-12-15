@@ -4,6 +4,7 @@
 
 | 选项 | 结果 |
 | --- | --- |
+| check-oidc | 在各仓的 release.yml 内用 npm 试跑验证短期身份，逐包报告结果。跳过构建，不写入任何发布渠道 |
 | dry-run | 测试、打包、安装和升级检查、生成摘要及 npm tarball、临时安装与 npx 验证，保留 Actions 产物 |
 | github | 通过相同检查后创建 GitHub Release 并重新下载校验 |
 | all | 先发布 GitHub，再通过 OIDC 发布已配置的 npm 包 |
@@ -13,10 +14,10 @@ stable 使用 x.y.z、正式 Release、latest.yml、npm latest 和 plugins/index
 
 ## 分工和授权
 
-- 每仓的 release.yml 只接受可信 main 的手动操作。ci.yml 负责构建，宿主 channels.yml 负责校验、打包与分发。按版本互斥，GitHub 写入和 npm OIDC 在不同任务中执行。已发布版本必须保持内容一致。重复发布失败时不要删除标签或替换二进制。
+- 每仓的 release.yml 只接受可信 main 的手动操作。ci.yml 负责构建，宿主 channels.yml 负责校验、打包与 GitHub 分发。每个仓库在自己的 release.yml 中运行 npm 发布与回读。按版本互斥，GitHub 写入和 npm OIDC 在不同任务中执行。已发布版本必须保持内容一致。重复发布失败时不要删除标签或替换二进制。
 - 官方索引由宿主的 catalog.yml 在每小时第 13、43 分钟或手动触发。校验固定仓库的资产 URL、版本、平台、SHA256 和插件协议后，只提交两个官方索引。社区包仍经评审。工具仓库不保存宿主写令牌。
 - npm 首发前先审阅 channels 中的 tarball。仅发布新建的白名单目录。工具包复用通用 ZIP 的业务代码，Sessions 将 Claude Agent SDK 固定到原项目锁定的版本，由 npm 解析依赖。请勿在 Electron 仓库根目录执行 npm publish。
-- npm 包首次创建和授权后，在每个包的 Settings → Trusted Publisher 设置 GitHub Actions，owner hongmengchen，仓库见下表，调用工作流 release.yml，不指定环境。工作流要求 Node 24 和 npm 11.6 或以上，使用 GitHub 托管 runner 和短期 OIDC。首次使用先验证自己的 npm 权限以及 npm 当前对复用工作流的约束。未配置发布者时用 github 模式。交互式审批只能由包维护人完成。
+- npm 包首次创建和授权后，在每个包的 Settings → Trusted Publisher 设置 GitHub Actions，owner hongmengchen，仓库见下表，调用工作流 release.yml，不指定环境。允许 npm publish 直接发布，无需额外授权管理 dist-tags。使用 GitHub 托管运行器、Node 24 和 npm 11.21.3。无需添加 NPM_TOKEN。未配置发布者时用 github 模式。交互式审批只能由包维护人完成。
 
 | @hongmengchen 下的包 | 仓库 | 入口 |
 | --- | --- | --- |
@@ -26,6 +27,12 @@ stable 使用 x.y.z、正式 Release、latest.yml、npm latest 和 plugins/index
 | git-branch-manager | git-branch-manager | git-branch-manager |
 | harness-sessions | harness-sessions | harness-sessions |
 | skill-stats | skill-stats | skill-stats |
+
+## 后续发布
+
+1. 完成首次授权后，四个仓库分别从 main 运行 check-oidc。检查所有包的身份交换结果。npm 在缺少授权时也可能成功试跑，所以脚本还会检查固定版本 CLI 的成功标志。此步骤不验证写入权限，首次真实发布后仍需检查结果。更新 CLI 时复核检测逻辑。
+2. 在对应仓库准备新版本，选择 stable 或 beta。可先 dry-run 检查产物，再用 all 发布。每次只需触发一次该仓库的 release.yml，无需逐包手动上传。普通推送只执行测试。
+3. 已发布 GitHub 的版本使用 retry 恢复中断的 npm 发布。相同版本必须匹配注册表摘要，发现不一致时停止并检查来源。不要覆盖既有版本。Windows 回读任务独立于发布权限。
 
 ## 首次发布
 

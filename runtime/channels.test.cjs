@@ -27,3 +27,21 @@ test('release metadata rejects beta/stable crossover and corrupt assets',t=>{
  fs.appendFileSync(file,'changed')
  assert.notEqual(verify('1.3.0','stable').status,0)
 })
+
+test('OIDC check fails closed on unauthenticated dry runs or untrusted workflows',()=>{
+ const {inspect,check,names}=require('../distribution/check-oidc.cjs')
+ const success='npm verbose oidc Successfully retrieved and set token\nnpm notice Publishing (dry-run)'
+ assert.equal(inspect({status:0,stderr:success}),true)
+ assert.equal(inspect({status:1,stderr:success}),false)
+ assert.equal(inspect({status:0,stderr:'npm warn login required (dry-run)'}),false)
+ assert.equal(inspect({status:0,stderr:'oidc Successfully retrieved and set token'}),false)
+ assert.deepEqual(names['harness-desk'],['harness-desk','hd-sdk','create-hd-plugin'])
+ assert.equal(new Set(Object.values(names).flat()).size,6)
+ const env={GITHUB_REPOSITORY:'hongmengchen/harness-desk',GITHUB_REF:'refs/heads/main',
+   GITHUB_WORKFLOW_REF:'hongmengchen/harness-desk/.github/workflows/release.yml@refs/heads/main',
+   GITHUB_EVENT_NAME:'workflow_dispatch',RUNNER_ENVIRONMENT:'github-hosted'}
+ for(const [key,value] of Object.entries({GITHUB_REPOSITORY:'other/harness-desk',GITHUB_REF:'refs/heads/dev',
+   GITHUB_WORKFLOW_REF:'channels.yml',GITHUB_EVENT_NAME:'pull_request',RUNNER_ENVIRONMENT:'self-hosted'})){
+   assert.throws(()=>check({...env,[key]:value}),assert.AssertionError)
+ }
+})

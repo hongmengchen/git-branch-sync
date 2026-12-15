@@ -22,8 +22,16 @@ foreach($p in Get-ChildItem $Packages -Directory){
     foreach($e in $obj.files){
       if($e.path -notin ($m.files+@('README.md','package.json')) -or $e.path -match '(?i)(\.npmrc|\.env|\.pem|\.key|\.pfx|node_modules|\.git/)'){throw "Forbidden file $($e.path)"}
     }
-    npm publish $file --dry-run --ignore-scripts --access public --tag dry-run --loglevel error |Out-Null
-    if($LASTEXITCODE){throw "publish dry-run $file"}
+    # npm rejects already-published versions even with --dry-run. A retry may
+    # reuse that version only when the exact bytes match the registry.
+    $url='https://registry.npmjs.org/'+[Uri]::EscapeDataString($m.name)+'/'+$m.version
+    $existing=Invoke-RestMethod -Uri $url -SkipHttpErrorCheck -StatusCodeVariable status
+    if($status -eq 404){
+      npm publish $file --dry-run --ignore-scripts --access public --tag dry-run --loglevel error |Out-Null
+      if($LASTEXITCODE){throw "publish dry-run $file"}
+    }elseif($status -ne 200 -or !$obj.integrity -or $existing.dist.integrity -cne $obj.integrity){
+      throw "Unexpected registry response or different contents for $($m.name)@$($m.version)"
+    }
   }finally{Pop-Location}
   Push-Location $work
   try{
