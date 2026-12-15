@@ -42,6 +42,26 @@ hd unlock skill-stats
 
 `hd install ID --yes`、`enable`、`disable`、`remove ID --yes` 管理插件。Desk 运行时通过本机控制接口操作。离线安装失败保留旧版本，退出 Desk 后可用 `hd rollback ID` 回退有保留记录的本地版本。仅本机可信程序可进入终端，受限网页插件无法访问终端。详见 [扩展接口](PLUGINS.md) 和 [统一发布指南](distribution/README.md)。
 
+## 可选终端插件
+
+Windows x64 上的 Harness Desk v1.2.1 及以上可直接安装。请先准备 Node.js 24，在「插件 → 发现」安装需要的工具，然后点侧栏里的工具和右上角的「在终端打开」。在工具主界面按 Esc 退出。
+
+| 插件 | 功能 | 配置 |
+| --- | --- | --- |
+| [Argo Token](https://github.com/hongmengchen/argo-token) | 验证 Argo CD 连接并管理本机凭据 | 用户配置目录与 `~/.argocd` |
+| [Kube Token](https://github.com/hongmengchen/kube-token) | 选择 Kubernetes 用户并手动更新凭据 | `~/.kube` |
+| [npm Token](https://github.com/hongmengchen/npm-token) | 检查 registry 凭据并手动换新 | `~/.npmrc` |
+
+```powershell
+hd discover
+hd install argo-token --yes
+hd install kube-token --yes
+hd install npm-token --yes
+hd run kube-token --tui
+```
+
+三个插件和 [Harness Terminal](https://github.com/hongmengchen/harness-terminal) 使用同一版本的原生程序。两个管理器各自安装、锁定和升级，工具配置共用。插件具有当前用户权限。HD 只在启动终端后运行程序，npm Token 会连接配置的服务检查有效性。HD 入口不自动换新，不转发 KUBECONFIG 或令牌环境变量。请在 TUI 内输入凭据，不要把令牌写进命令行参数。
+
 ## 内置工具
 
 | 工具 | 用途 |

@@ -70,5 +70,53 @@
         "session"
       ]
     }
+  },
+  {
+    "id": "argo-token",
+    "name": "Argo Token",
+    "version": "0.2.1",
+    "description": "管理 Argo CD 服务器和只读凭据",
+    "sha256": "5b2a8e4954c4b0109bf8ff58854b04076883212b274dc00698198146a8441633",
+    "builtin": false,
+    "nativeTui": true,
+    "contributes": {
+      "label": "Argo",
+      "commands": [
+        "tui",
+        "help"
+      ]
+    }
+  },
+  {
+    "id": "kube-token",
+    "name": "Kube Token",
+    "version": "0.9.1",
+    "description": "管理本地 kubeconfig 凭据",
+    "sha256": "dfee21324f51613d04a5d594c2d6541680aa5d8a0c7cbea3087e2b3a287f1c11",
+    "builtin": false,
+    "nativeTui": true,
+    "contributes": {
+      "label": "Kube",
+      "commands": [
+        "tui",
+        "help"
+      ]
+    }
+  },
+  {
+    "id": "npm-token",
+    "name": "npm Token",
+    "version": "0.8.1",
+    "description": "检查和更新 npm registry 凭据",
+    "sha256": "371231b2b5601d2ab64a1bda0bb5ee8f316ffeb8aa4fac22e943936083b0ab73",
+    "builtin": false,
+    "nativeTui": true,
+    "contributes": {
+      "label": "npm",
+      "commands": [
+        "tui",
+        "help"
+      ]
+    }
   }
 ]

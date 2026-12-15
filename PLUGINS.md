@@ -87,3 +87,11 @@ hd remove local-git-view --yes
 ```
 
 运行本机程序具有用户权限。清单只包含可执行文件和参数数组，不解释 shell 字符串，不运行安装脚本。清单摘要不证明外部可执行文件可信，请检查路径和发行者。环境变量按白名单传递，本机应用仍可访问用户文件。第三方 Web 包仍使用隔离分区，只有授权后的剪贴板代理。npm 精确版本及 Git 固定提交的社区入口只接受已审核网页包。本地清单版本递增可替换，锁定后阻止更新，rollback 恢复上一个清单。
+
+## 官方 Harness Terminal 工具的分发
+
+工具仓库在自己的 `plugin.json` 中保留 Harness Terminal 协议，`desk` 字段提供导航、快捷键和配置说明。Windows x64 构建完成后，工具 CI 从固定的 Desk 提交取 [打包脚本](sdk/terminal-package/pack.py)，执行 `python3 .desk-sdk/sdk/terminal-package/pack.py . dist`。产物 `<id>-plugin.zip` 内的独立 Desk 清单包含原生程序摘要。ZIP 与原版可执行文件一起发布，保留原版的 `--plugin-manifest` 行为。
+
+这是受信任的第一方适配器。界面只能调用 `verify` 校验本地程序。用户选择「在终端打开」时，启动器再次校验并通过继承的终端启动固定程序，不解释 shell 命令。命令行只提供交互入口、帮助和版本查询。新增官方工具要人工审核代码及权限，再把第一版登记在 `plugins/index.json`，设置 `builtin: false` 和 `nativeTui: true`。后续索引任务同时核对 ZIP、内嵌程序和独立 Windows 发布文件的 SHA256。
+
+在隔离 Windows 运行器使用 Verify public terminal plugins 验证公开包的安装、ConPTY、锁定、退出和卸载。开发时可在临时用户配置中使用 `node scripts/verify-terminal-package.cjs --local-build <已审查的 ZIP>` 测试自己构建的未登记包。只运行可信来源。

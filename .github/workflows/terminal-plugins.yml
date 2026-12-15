@@ -1,0 +1,44 @@
+name: Verify public terminal plugins
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Download published Desk 1.2.1 and approved packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.2.1 --pattern 'Harness-Desk-Setup-1.2.1.exe' -D installers
+          if($LASTEXITCODE){throw 'Missing Desk installer'}
+          $file=Get-Item installers/*.exe
+          $digest=gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v1.2.1" --jq '.assets[] | select(.name | endswith(".exe")) | .digest'
+          if("sha256:$((Get-FileHash $file.FullName).Hash)" -ne $digest){throw 'Installer digest mismatch'}
+          foreach($p in (Get-Content plugins/index.json -Raw | ConvertFrom-Json | Where-Object nativeTui)){
+            gh release download "v$($p.version)" -R "hongmengchen/$($p.id)" --pattern "$($p.id)-plugin.zip" -D packages
+            if($LASTEXITCODE -or (Get-FileHash "packages/$($p.id)-plugin.zip").Hash -ne $p.sha256){throw 'Unexpected plugin digest'}
+          }
+      - name: Validate manifests, native CLI and PTY
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if($LASTEXITCODE){throw 'Dependencies'}
+          $files=Get-ChildItem packages -Filter '*-plugin.zip'
+          node scripts/verify-terminal-package.cjs @($files.FullName)
+      - name: Exercise the published app against the live plugin catalog
+        run: |
+          $setup=(Get-Item installers/*.exe).FullName
+          $p=Start-Process $setup -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+          if($p.ExitCode){throw 'Install failed'}
+          $env:DESK=(Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter 'Harness Desk.exe' -Recurse|Select-Object -First 1).FullName
+          npm install --prefix "$env:RUNNER_TEMP\probe" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+          if($LASTEXITCODE){throw 'Playwright'}
+          $env:NODE_PATH="$env:RUNNER_TEMP\probe\node_modules"
+          node scripts/installed-terminal-ci.cjs

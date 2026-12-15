@@ -1,0 +1,68 @@
+// Use the public Windows installer in a disposable VM. No real configuration or accounts.
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const fs = require('node:fs')
+const {setTimeout:delay} = require('node:timers/promises')
+if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.GITHUB_ACTIONS !== 'true' || process.platform !== 'win32') throw Error('Hosted Windows only')
+const {_electron} = require('playwright-core')
+const expected = require('../plugins/index.json').filter(row => row.nativeTui)
+const {envFor} = require('../runtime/entries.cjs')
+async function test(){
+  assert.ok(expected.length)
+  const home=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,'hd-terminal-'))
+  const env={...envFor(),HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home}
+  fs.writeFileSync(path.join(home,'.npmrc'),'# empty profile\n')
+  const app=await _electron.launch({executablePath:process.env.DESK,env,timeout:45000})
+  try{
+    const win=await app.firstWindow()
+    const call=(...args)=>win.evaluate(args=>window.host.invoke(...args),args)
+    await win.waitForFunction(()=>!!window.host)
+    for(let n=0;n<80;n++){
+      const s=await call('state')
+      if(s.active&&!s.working)break
+      await delay(400)
+    }
+    console.log('Desk version',await app.evaluate(({app})=>app.getVersion()))
+    await call('setting','onExit',false)
+    await call('select','plugins')
+    for(let attempt=0;attempt<16;attempt++){
+      await call('discover')
+      const {tools}=await call('state')
+      if(expected.every(row=>tools.some(t=>t.id===row.id&&t.sha256===row.sha256)))break
+      if(attempt===15)throw Error('Published index has not propagated')
+      await delay(15000)
+    }
+    for(const {id,name,version} of expected){
+      await call('install',id)
+      await call('select',id)
+      const current=(await call('state')).tools.find(t=>t.id===id)
+      assert.equal(current.current,version)
+      assert.equal(current.error,undefined)
+      assert.ok(current.enabled)
+      await win.getByRole('button',{name:'在终端打开',exact:true}).click()
+      const pane=win.locator('.terminal-pane:not([hidden])')
+      await win.waitForFunction(()=>document.querySelector('.terminal-pane:not([hidden]) .xterm-rows')?.textContent.includes('Harness Desk'),null,{timeout:15000})
+      await assert.rejects(call('disable',id),/关闭/)
+      await call('select','plugins')
+      await call('select','terminal')
+      await pane.locator('.xterm-helper-textarea').focus()
+      await win.keyboard.press('Escape')
+      await win.waitForFunction(()=>document.querySelector('.terminal-pane:not([hidden]) .xterm-rows')?.textContent.match(/已退出\s*·\s*0/),null,{timeout:15000})
+      await win.getByRole('button',{name:'关闭 '+name,exact:true}).click()
+      await call('select','plugins')
+      await call('lock',id)
+      await assert.rejects(call('install',id),/锁定/)
+      await call('unlock',id)
+      await call('disable',id)
+      await call('enable',id)
+      await call('remove',id)
+      assert.ok(!(await call('state')).tools.find(t=>t.id===id).current)
+      console.log(id,version,'verified discovery, install, embedded TUI, Esc, lock, disable, enable and removal')
+    }
+    assert.equal(fs.readFileSync(path.join(home,'.npmrc'),'utf8'),'# empty profile\n')
+  }finally{
+    await app.evaluate(({app})=>app.quit()).catch(()=>{})
+    await app.close().catch(()=>{})
+  }
+}
+test().then(()=>process.exit(0),err=>{console.error(err);process.exit(1)})
