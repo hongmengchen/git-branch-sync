@@ -86,3 +86,18 @@ test('Desk npm uses only the installer CLI, never a stale dist copy',t=>{
  assert.equal(result.status,0,result.stderr)
  assert.deepEqual(fs.readFileSync(path.join(root,'out/harness-desk/runtime/hd.cjs')),original)
 })
+
+test('npm retry skips an existing SDK and tolerates delayed indexing without republishing',async()=>{
+ const {distribute}=require('../distribution/npm.cjs')
+ const plan=['sdk','generator','cli'].map((scoped,i)=>({scoped,tag:'latest',version:'1.2.1',integrity:scoped,missing:i!==0}))
+ const uploads=[]
+ let waits=0
+ await distribute(plan,x=>uploads.push(x.scoped),item=>{
+  if(item.missing&&waits<7)return null
+  return {version:item.version,integrity:item.integrity}
+ },async()=>{waits++})
+ assert.equal(waits,7)
+ assert.deepEqual(uploads,['generator','cli'])
+ await assert.rejects(distribute(plan.slice(0,1),assert.fail,()=>({integrity:'wrong'}),assert.fail),/Published bytes differ/)
+ await assert.rejects(distribute(plan.slice(0,1),assert.fail,()=>null,async()=>{}),/did not converge/)
+})
