@@ -45,3 +45,23 @@ test('OIDC check fails closed on unauthenticated dry runs or untrusted workflows
    assert.throws(()=>check({...env,[key]:value}),assert.AssertionError)
  }
 })
+
+test('npm checkout text uses LF on Windows without rewriting plugin release bytes',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'npm-checkout-'))
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+ const plugin=path.join(root,'portable'),out=path.join(root,'packages')
+ const put=(file,bytes)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,bytes)}
+ const manifest='{"id":"skill-stats","version":"0.4.0"}\r\n'
+ put(path.join(root,'LICENSE'),'MIT\r\n')
+ put(path.join(root,'plugin.json'),manifest)
+ put(path.join(plugin,'plugin.json'),manifest)
+ const binary=Buffer.from([0xff,0,13,10,0])
+ put(path.join(plugin,'stats-worker.exe'),binary)
+ for(const f of ['cli.cjs','backend.cjs','runtime/terminal.cjs'])put(path.join(plugin,f),'#!/usr/bin/env node\r\n')
+ const p=spawnSync(process.execPath,[path.join(__dirname,'../distribution/pack.cjs'),'skill-stats','0.4.0',root,plugin,out],{encoding:'utf8',windowsHide:true})
+ assert.equal(p.status,0,p.stderr)
+ const read=file=>fs.readFileSync(path.join(out,'skill-stats',file))
+ assert.equal(read('LICENSE').toString(),'MIT\n')
+ assert.equal(read('plugin.json').toString(),manifest)
+ assert.deepEqual(read('stats-worker.exe'),binary)
+})

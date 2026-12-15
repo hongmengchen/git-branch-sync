@@ -21,7 +21,14 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  assert(fs.lstatSync(f).isFile())
  assert(/^[\w./-]+$/.test(target)&&!target.includes('..'))
  fs.mkdirSync(path.dirname(path.join(dir,target)),{recursive:true})
- fs.copyFileSync(f,path.join(dir,target));files.push(target)
+ // Git may check out source text as CRLF on Windows. Keep release
+ // inputs byte-for-byte, including native binaries and the plugin's JS files.
+ const dest=path.join(dir,target)
+ if(folder===src){
+  assert(file==='LICENSE'||/\.(cjs|ts)$/.test(file),'Unexpected checkout input')
+  fs.writeFileSync(dest,fs.readFileSync(f,'utf8').replace(/\r\n/g,'\n'))
+ }else fs.copyFileSync(f,dest)
+ files.push(target)
  }
  const pkg={name:'@hongmengchen/'+name,version,license:'MIT',description:name+' for Harness Desk',files,
  repository:{type:'git',url:'git+https://github.com/hongmengchen/'+repo+'.git'},
