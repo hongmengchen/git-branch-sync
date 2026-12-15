@@ -17,6 +17,20 @@ async function test(){
   try{
     const win=await app.firstWindow()
     const call=(...args)=>win.evaluate(args=>window.host.invoke(...args),args)
+    // The guide verifies the binary asynchronously on each activation.
+    // Wait for the visible result before asking Desk to stop that backend.
+    async function verifiedGuide(id){
+      for(let i=0;i<80;i++){
+        const status=await app.evaluate(async ({webContents},id)=>{
+          const guide=webContents.getAllWebContents().find(w=>w.getURL().includes('/'+id+'/'))
+          return guide?.executeJavaScript("document.getElementById('status')?.textContent || ''")
+        },id)
+        if(status?.includes('程序校验通过'))return
+        if(status?.includes('无法验证'))throw Error(id+' '+status)
+        await delay(150)
+      }
+      throw Error('Timed out verifying '+id)
+    }
     await win.waitForFunction(()=>!!window.host)
     for(let n=0;n<80;n++){
       const s=await call('state')
@@ -41,6 +55,7 @@ async function test(){
       assert.equal(current.current,version)
       assert.equal(current.error,undefined)
       assert.ok(current.enabled)
+      await verifiedGuide(id)
       await win.getByRole('button',{name:'在终端打开',exact:true}).click()
       const pane=win.locator('.terminal-pane:not([hidden])')
       await win.waitForFunction(()=>document.querySelector('.terminal-pane:not([hidden]) .xterm-rows')?.textContent.includes('Harness Desk'),null,{timeout:15000})
@@ -58,6 +73,7 @@ async function test(){
       await call('unlock',id)
       await call('disable',id)
       await call('enable',id)
+      await verifiedGuide(id)
       await call('remove',id)
       assert.ok(!(await call('state')).tools.find(t=>t.id===id).current)
       console.log(id,version,'verified discovery, install, embedded TUI, Esc, lock, disable, enable and removal')
