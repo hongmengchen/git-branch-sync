@@ -1,0 +1,20 @@
+{
+  "id": "text-count",
+  "name": "Text Count",
+  "version": "1.0.0",
+  "description": "在本地统计字数、行数与字符数",
+  "engines": {
+    "harnessDesk": "^1.1.0"
+  },
+  "type": "web",
+  "ui": "index.html",
+  "permissions": [
+    "clipboard.write"
+  ],
+  "methods": [
+    "clipboard.write"
+  ],
+  "contributes": {
+    "label": "计数"
+  }
+}

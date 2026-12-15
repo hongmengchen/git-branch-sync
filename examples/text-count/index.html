@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Text Count</title>
+<style>
+:root{font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;color-scheme:light dark;color:light-dark(#242422,#f1f1ed);background:light-dark(#fff,#202020)}
+body{max-width:760px;margin:8vh auto;padding:0 48px}
+h1{font-size:24px;font-weight:600}
+textarea{width:100%;box-sizing:border-box;display:block;resize:vertical;height:43vh;border-radius:14px;font:inherit;padding:16px;border:1px solid light-dark(#ccc,#555);background:none;color:inherit}
+footer{display:flex;align-items:center;margin-top:14px}
+button{margin-left:auto;border:none;padding:8px 14px;border-radius:8px;font:inherit;cursor:pointer}
+</style>
+<h1>文本统计</h1>
+<textarea aria-label="待统计文本" placeholder="粘贴或输入文本…"></textarea>
+<footer><output></output><button>复制统计</button></footer>
+<script>
+const input=document.querySelector('textarea'),result=document.querySelector('output'),copy=document.querySelector('button')
+const words=new Intl.Segmenter('zh',{granularity:'word'})
+function update(){
+  const s=input.value
+  const count=Array.from(words.segment(s)).filter(item=>item.isWordLike).length
+  result.textContent=[count+' 词',Array.from(s).length+' 字符',(s?s.split('\n').length:0)+' 行'].join('　')
+  copy.textContent='复制统计'
+}
+copy.onclick=async()=>{
+  try{await window.desk.invoke('clipboard.write',result.textContent);copy.textContent='已复制'}
+  catch{copy.textContent='剪贴板未授权'}
+}
+input.oninput=update
+update()
+window.desk.ready()
+</script>
+</html>
