@@ -57,6 +57,10 @@ jobs:
           @{repos=@(@{path=$testRepo;branch="main";minutes=17;enabled=$true});updates=@{autoDownload=$false;autoInstall=$false}} |
             ConvertTo-Json -Depth 4 | Set-Content $legacy -Encoding utf8NoBOM
           Install-And-Check $setup
+          $cli=Join-Path $dir 'resources/runtime/hd.cjs'
+          if((Get-FileHash $cli).Hash -ne (Get-FileHash 'dist/runtime/hd.cjs').Hash){throw 'Unexpected installed CLI'}
+          $reported=& (Join-Path $dir 'resources/hd.cmd') --version --json | ConvertFrom-Json
+          if($LASTEXITCODE -or $reported.version -ne (Get-Content package.json -Raw|ConvertFrom-Json).version){throw 'CLI version mismatch'}
           $conf = "$env:USERPROFILE\.config\hmck"
           $repo = (Get-Content "$conf\git-branch-manager\settings.json" -Raw | ConvertFrom-Json).repos[0]
           if (!$repo.enabled -or $repo.minutes -ne 17 -or $repo.path -ne $testRepo) { throw 'Legacy scheduler migration failed' }
@@ -67,19 +71,19 @@ jobs:
           Start-Process $uninstaller.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait
           Start-Sleep 5
           if (Test-Path $uninstaller.FullName) { throw "Uninstall failed" }
-      - name: Upgrade from 1.1.0 through the installed app
+      - name: Upgrade from 1.2.0 through the installed app
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         timeout-minutes: 7
         run: |
           $pkg = Get-Content package.json -Raw | ConvertFrom-Json
           $name = $pkg.productName
-          $asset = $name.Replace(' ', '-') + '-Setup-1.1.0.exe'
-          $url = "https://github.com/hongmengchen/$($pkg.name)/releases/download/v1.1.0/$asset"
+          $asset = $name.Replace(' ', '-') + '-Setup-1.2.0.exe'
+          $url = "https://github.com/hongmengchen/$($pkg.name)/releases/download/v1.2.0/$asset"
           curl.exe -fsSL --retry 3 $url -o baseline.exe
           if ($LASTEXITCODE) { throw 'Missing baseline' }
           Start-Process "$pwd\baseline.exe" -ArgumentList '/S' -Wait -WindowStyle Hidden
           $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter "$name.exe" -Recurse | Select-Object -First 1
-          if (!$exe) { throw '1.1.0 did not install' }
+          if (!$exe) { throw '1.2.0 did not install' }
           $env:NODE_PATH = "$env:RUNNER_TEMP\probe\node_modules"
           npm install --prefix "$env:RUNNER_TEMP\probe" --no-audit --no-fund --ignore-scripts playwright-core@1.58.2
           node scripts/upgrade-ci.cjs $exe.FullName

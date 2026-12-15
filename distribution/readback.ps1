@@ -29,6 +29,19 @@ try {
     }
     npm install -g --prefix $prefix $spec --loglevel error | Out-Null
     if($LASTEXITCODE){throw "Global install $spec"}
+    if($Published -and $m.name -eq '@hongmengchen/harness-desk'){
+      $release=Invoke-RestMethod "https://api.github.com/repos/hongmengchen/harness-desk/releases/tags/v$($m.version)"
+      $setup="Harness-Desk-Setup-$($m.version).exe"
+      $asset=$release.assets | Where-Object name -eq $setup
+      if(!$asset.digest -or $release.draft){throw 'No published installer digest'}
+      Invoke-WebRequest "https://github.com/hongmengchen/harness-desk/releases/download/v$($m.version)/$setup" -OutFile $setup -MaximumRetryCount 2
+      if("sha256:$((Get-FileHash -LiteralPath $setup).Hash)" -ne $asset.digest){throw 'Published installer digest mismatch'}
+      & (Join-Path $PSScriptRoot 'extract-cli.ps1') -Installer $setup -Destination desktop
+      $sha=(Get-FileHash 'desktop/resources/runtime/hd.cjs').Hash
+      $installed=Join-Path $prefix 'node_modules/@hongmengchen/harness-desk/runtime/hd.cjs'
+      if((Get-FileHash -LiteralPath $installed).Hash -ne $sha){throw 'Public desktop and npm CLI differ'}
+      "Public desktop and npm CLI SHA256 verified $sha"
+    }
     if($m.name -eq '@hongmengchen/hd-sdk'){
       node -e "if(typeof require(process.argv[1]).defineTerminal!=='function')process.exit(1)" (Join-Path $prefix "node_modules/$($m.name)")
       if($LASTEXITCODE){throw 'SDK import'}

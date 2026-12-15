@@ -22,6 +22,14 @@ foreach($p in Get-ChildItem $Packages -Directory){
     foreach($e in $obj.files){
       if($e.path -notin ($m.files+@('README.md','package.json')) -or $e.path -match '(?i)(\.npmrc|\.env|\.pem|\.key|\.pfx|node_modules|\.git/)'){throw "Forbidden file $($e.path)"}
     }
+    if($p.Name -eq 'harness-desk'){
+      $desktop=Join-Path $p.FullName '../../portable/resources/runtime/hd.cjs'
+      tar.exe -xf $file -C $work package/runtime/hd.cjs
+      if($LASTEXITCODE){throw 'Missing npm CLI'}
+      $sha=(Get-FileHash -LiteralPath $desktop).Hash
+      if((Get-FileHash -LiteralPath (Join-Path $work 'package/runtime/hd.cjs')).Hash -ne $sha){throw 'npm and desktop CLI differ'}
+      "Verified packed CLI against the desktop installer $sha"
+    }
     # npm rejects already-published versions even with --dry-run. A retry may
     # reuse that version only when the exact bytes match the registry.
     $url='https://registry.npmjs.org/'+[Uri]::EscapeDataString($m.name)+'/'+$m.version

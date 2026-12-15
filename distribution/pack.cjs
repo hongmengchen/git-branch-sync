@@ -35,7 +35,7 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  engines:{node:'>=24'},publishConfig:{access:'public',registry:'https://registry.npmjs.org/'}}
  copy(src,'LICENSE')
  if(name===host){
- copy(src,'dist/runtime/hd.cjs','runtime/hd.cjs')
+ copy(base,'resources/runtime/hd.cjs','runtime/hd.cjs')
  pkg.bin={hd:'runtime/hd.cjs'}
  }else if(name==='hd-sdk'){
  copy(src,'sdk/index.cjs','index.cjs');copy(src,'sdk/index.d.ts','index.d.ts');copy(src,'plugin-api.ts')

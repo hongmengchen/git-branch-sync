@@ -65,3 +65,24 @@ test('npm checkout text uses LF on Windows without rewriting plugin release byte
  assert.equal(read('plugin.json').toString(),manifest)
  assert.deepEqual(read('stats-worker.exe'),binary)
 })
+
+test('Desk npm uses only the installer CLI, never a stale dist copy',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'hd-parity-'))
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+ const put=(name,bytes)=>{
+  const target=path.join(root,name)
+  fs.mkdirSync(path.dirname(target),{recursive:true})
+  fs.writeFileSync(target,bytes)
+ }
+ put('package.json',JSON.stringify({name:'harness-desk',version:'1.2.1'}))
+ for(const f of ['LICENSE','sdk/index.cjs','sdk/index.d.ts','sdk/create.cjs','plugin-api.ts'])put(f,'#!/usr/bin/env node\n')
+ put('dist/runtime/hd.cjs','#!/usr/bin/env node\n// stale\n')
+ const pack=out=>spawnSync(process.execPath,[path.join(__dirname,'../distribution/pack.cjs'),
+  'harness-desk','1.2.1',root,path.join(root,'portable'),path.join(root,out)],{encoding:'utf8',windowsHide:true})
+ assert.notEqual(pack('missing').status,0)
+ const original=Buffer.from('#!/usr/bin/env node\r\n// shipped\r\n')
+ put('portable/resources/runtime/hd.cjs',original)
+ const result=pack('out')
+ assert.equal(result.status,0,result.stderr)
+ assert.deepEqual(fs.readFileSync(path.join(root,'out/harness-desk/runtime/hd.cjs')),original)
+})

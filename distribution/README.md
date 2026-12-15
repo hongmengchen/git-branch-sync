@@ -12,6 +12,8 @@
 
 stable 使用 x.y.z、正式 Release、latest.yml、npm latest 和 plugins/index.json。beta 使用 x.y.z-beta.N、预发布、beta.yml、npm beta 和 plugins/beta.json。稳定宿主不读取预览索引。预览版进入稳定渠道应提升到新稳定版本。两种渠道分别使用清晰的版本，不移动已有标签。
 
+自 Desk 1.2.1 起，Windows 流程只编译一次 hd。打包任务用 7-Zip 从通过校验的 NSIS 安装包中提取 resources/runtime/hd.cjs，直接用于 npm。打包前后逐字节校验，公开发布后再次下载两端产物比较 SHA256。补发也从该版本的正式安装包提取。SDK 和脚手架继续取自 Desk 源码，版本与宿主一致。
+
 ## 分工和授权
 
 - 每仓的 release.yml 只接受可信 main 的手动操作。ci.yml 负责构建，宿主 channels.yml 负责校验、打包与 GitHub 分发。每个仓库在自己的 release.yml 中运行 npm 发布与回读。按版本互斥，GitHub 写入和 npm OIDC 在不同任务中执行。已发布版本必须保持内容一致。重复发布失败时不要删除标签或替换二进制。

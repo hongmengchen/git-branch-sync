@@ -27,7 +27,7 @@ async function run(){
   const app=await _electron.launch({executablePath:exe,timeout:45000})
   const window=await app.firstWindow()
   const version=await app.evaluate(({app})=>app.getVersion())
-  assert.equal(version,'1.1.0')
+  assert.equal(version,'1.2.0')
   app.process().stderr.on('data',data=>console.log(data.toString().slice(0,400)))
   console.log('Packaged',await app.evaluate(({app})=>app.isPackaged))
   let previous,checked=false,downloaded=false

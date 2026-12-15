@@ -48,9 +48,7 @@ jobs:
           node .host/distribution/verify.cjs $id $env:VERSION $env:CHANNEL artifacts
           if($LASTEXITCODE){throw 'Release contract failed'}
           if($id -eq 'harness-desk'){
-            npm ci --ignore-scripts
-            if($LASTEXITCODE){throw 'Install failed'}
-            npm run cli
+            ./.host/distribution/extract-cli.ps1 -Installer "artifacts/Harness-Desk-Setup-$env:VERSION.exe" -Destination portable
           }else{
             Expand-Archive -LiteralPath "artifacts/$id-plugin.zip" -DestinationPath portable
           }
@@ -73,6 +71,7 @@ jobs:
             artifacts/winget
             .host/distribution/*.cjs
             .host/distribution/readback.ps1
+            .host/distribution/extract-cli.ps1
           include-hidden-files: true
           if-no-files-found: error
   github:
