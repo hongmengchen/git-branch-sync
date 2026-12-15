@@ -1,31 +1,29 @@
 {
   "name": "harness-desk",
   "productName": "Harness Desk",
-  "version": "0.3.0",
-  "description": "Browse local coding agent sessions and manage Git repositories",
+  "version": "1.0.0",
+  "description": "Desktop workspace for developer tools",
   "author": "hongmengchen",
   "license": "MIT",
-  "main": "electron/main.cjs",
+  "main": "runtime/main.cjs",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
+    "dev": "npm run build && electron .",
+    "build": "node runtime/bundle.cjs && npm run shell",
     "start": "electron .",
     "dist": "npm run build && electron-builder --win nsis --x64 --publish never",
-    "test": "node --test electron/*.test.cjs && powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./test-sync.ps1",
-    "test:node": "node --test electron/*.test.cjs",
-    "dist:mac": "npm run build && electron-builder --mac dmg --arm64 --x64 --publish never"
+    "test": "node --test runtime/*.test.cjs",
+    "test:node": "node --test runtime/*.test.cjs",
+    "dist:mac": "npm run build && electron-builder --mac dmg --arm64 --x64 --publish never",
+    "smoke": "electron . --smoke",
+    "shell": "vite build runtime --base ./ --outDir ../shell --emptyOutDir"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.346",
-    "@monaco-editor/react": "^4.7.0",
+    "adm-zip": "0.6.1",
     "electron-updater": "^6.8.3",
     "lucide-react": "^0.468.0",
-    "monaco-editor": "^0.55.1",
-    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1"
+    "semver": "7.7.3"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
@@ -39,19 +37,12 @@
       "output": "release"
     },
     "files": [
-      "dist/**/*",
-      "electron/**/*",
+      "runtime/*.cjs",
       "assets/icon.ico",
-      "assets/trayTemplate.png",
-      "assets/trayTemplate@2x.png",
-      "sync.ps1",
-      "package.json",
       "assets/icon.png",
-      "!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**"
-    ],
-    "asarUnpack": [
-      "sync.ps1",
-      "electron/run-sync.ps1"
+      "package.json",
+      "shell/**/*",
+      "plugins/index.json"
     ],
     "win": {
       "target": "nsis",
@@ -65,7 +56,7 @@
     "publish": {
       "provider": "github",
       "owner": "hongmengchen",
-      "repo": "git-branch-sync"
+      "repo": "harness-desk"
     },
     "artifactName": "Harness-Desk-Setup-${version}.${ext}",
     "mac": {
@@ -79,7 +70,17 @@
       "preAutoEntitlements": false,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist"
-    }
+    },
+    "extraResources": [
+      {
+        "to": "bundled",
+        "from": "bundled"
+      },
+      {
+        "from": "runtime/worker.cjs",
+        "to": "worker.cjs"
+      }
+    ]
   },
   "overrides": {
     "dompurify": "^3.5.1"
