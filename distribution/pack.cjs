@@ -69,7 +69,7 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  }
  }
  const info=name==='hd-sdk'?'Use defineTerminal({id:"local-example", name:"Git",command:"git",args:["status"]}) and serialize().':name==='create-hd-plugin'?'Run create-hd-plugin local-example to write a terminal manifest.':'Run '+Object.keys(pkg.bin)[0]+' --help for commands.'
- fs.writeFileSync(path.join(dir,'README.md'),'# '+pkg.name+'\n\n'+info+'\n\n[Documentation](https://github.com/hongmengchen/'+repo+') Â· MIT\n')
+ fs.writeFileSync(path.join(dir,'README.md'),'# '+pkg.name+'\n\n'+info+'\n\n[Documentation](https://github.com/hongmengchen/'+repo+') · MIT\n')
  for(const target of Object.values(pkg.bin||{})){
  const file=path.join(dir,target)
  assert(fs.readFileSync(file,'utf8').startsWith('#!/usr/bin/env node'))
