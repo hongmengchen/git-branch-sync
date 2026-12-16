@@ -21,6 +21,17 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
     assert.equal(await wc.executeJavaScript('typeof require'),'undefined')
     const text=await wc.executeJavaScript('document.body.innerText')
     console.log(id,text.slice(0,70))
+    if(desk && t.manifest.contributes?.linkedCleanup===1){
+      assert.equal(await wc.executeJavaScript('typeof window.desk.linked'),'function')
+      await assert.rejects(wc.executeJavaScript("window.desk.invoke('session.associations')"))
+      if(t.manifest.contributes?.provides==='session' && [...live.values()].some(x=>x.manifest.contributes?.provides==='git'&&x.manifest.contributes.linkedCleanup===1)){
+        await wc.executeJavaScript("window.desk.linked('review',{agent:'codex',id:'missing-session'})")
+        for(let i=0;i<40&&!await win.webContents.executeJavaScript("!!document.querySelector('.linked .error')");i++)await delay(100)
+        assert.equal((await state()).linked.phase,'error')
+        assert.ok(await win.webContents.executeJavaScript("!!document.querySelector('.linked .error')"))
+        await host('select',id)
+      }
+    }
     if(t.manifest.entries?.tui&&t.manifest.methods.includes('GetStats')){
       const folder=path.join(process.env.CODEX_HOME,'sessions')
       fs.mkdirSync(folder,{recursive:true})
