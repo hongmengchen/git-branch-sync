@@ -49,6 +49,8 @@ foreach($p in Get-ChildItem $Packages -Directory){
     if($p.Name -eq 'harness-sessions'){
       node -e "require('@hongmengchen/harness-sessions/electron/harness-history.cjs').createHarnessHistory()"
       if($LASTEXITCODE){throw 'Missing session history module in npm package'}
+      node -e "const root='@hongmengchen/harness-sessions/'; if(require(root+'plugin.json').methods?.includes('codex-hooks')) require('node:assert/strict').equal(typeof require(root+'electron/codex-hook-settings.cjs').manageHooks,'function')"
+      if($LASTEXITCODE){throw 'Missing session hook manager in npm package'}
     }
     if($p.Name -eq 'hd-sdk'){
       node -e "const x=require('@hongmengchen/hd-sdk');if(x.defineTerminal({id:'local-test',name:'Git',command:'git'}).protocol!==1)process.exit(1)"
