@@ -90,9 +90,9 @@
   {
     "id": "kube-token",
     "name": "Kube Token",
-    "version": "0.9.2",
+    "version": "0.9.3",
     "description": "管理本地 kubeconfig 凭据",
-    "sha256": "8fdc0071644a6c03f8feea2c634013b0ddfd67a210ced53ab98bac40180e9ab7",
+    "sha256": "382a55c13338a788ea20e2bef53477a1fd473267d6c8efdb5ed00e9918fb40e9",
     "builtin": false,
     "nativeTui": true,
     "contributes": {
