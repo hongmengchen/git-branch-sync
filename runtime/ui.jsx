@@ -95,6 +95,11 @@ function App(){
         <section><strong>外观</strong><div className="space"/>
           {[[Monitor,'system','跟随系统'],[Sun,'light','浅色'],[Moon,'dark','深色']].map(([C,key,label])=>
             <button key={key} aria-pressed={settings.theme===key} onClick={()=>run('setting','theme',key)}><C size={16}/>{label}</button>)}</section>
+        {desk&&s.autoStart!=null&&<section>
+          <div><strong>开机自启</strong><p>登录 Windows 后在系统托盘启动，自动运行已启用的后台插件。</p></div>
+          <div className="space"/><label><input type="checkbox" role="switch" aria-label="开机自启" checked={s.autoStart}
+            disabled={!!s.working} onChange={e=>run('setting','autoStart',e.target.checked)}/></label>
+        </section>}
         {desk&&s.pet&&<PetSettings pet={s.pet} run={run}/>}
         <AppUpdates s={s} run={run}/>
       </article>}

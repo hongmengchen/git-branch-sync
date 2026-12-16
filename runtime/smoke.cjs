@@ -351,3 +351,56 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,update
   await delay(200)
   console.log('Smoke checks passed')
 }
+
+// Smoke-only: exercise a real checksum-pinned notification plugin without opening its UI.
+exports.loginFixture=()=>{
+  let state={openAtLogin:false}
+  return {getLoginItemSettings:()=>state,setLoginItemSettings:opts=>{state=opts}}
+}
+exports.seedBackground=({catalog,installed,pluginDir,config})=>{
+  const entry=catalog.find(t=>t.nativeTui&&t.contributes?.events?.includes('assistant'))
+  assert.ok(entry)
+  const {id,version}=entry
+  require('./catalog.cjs').unpack(fs.readFileSync(process.env.HD_BACKGROUND_ZIP),entry,path.join(pluginDir,id,version))
+  installed[id]={version,local:true,enabled:true}
+  const root=path.join(config,'assistant')
+  fs.mkdirSync(root,{recursive:true})
+  fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({enabled:true}))
+  const dir=path.join(process.env.APPDATA,id)
+  fs.mkdirSync(dir,{recursive:true})
+  fs.writeFileSync(path.join(dir,'last-refresh-failed'),'')
+}
+exports.checkBackground=async({win,live,host,pet})=>{
+  const tool=[...live.values()].find(t=>t.service&&!t.view)
+  assert.ok(tool)
+  const {id,name}=tool.manifest
+  await host('select','settings')
+  for(let i=0;i<100;i++){
+    if((await pet.window().webContents.executeJavaScript("document.querySelector('#list').textContent")).includes(name))break
+    await delay(100)
+  }
+  assert.ok((await pet.window().webContents.executeJavaScript("document.querySelector('#list').textContent")).includes(name))
+  assert.equal(tool.view,undefined)
+  assert.equal(win.isVisible(),false)
+  const toggle=click=>win.webContents.executeJavaScript('document.querySelector("[aria-label=开机自启]").'+(click?'click()':'checked'))
+  assert.equal(await toggle(false),false)
+  for(const expected of [true,false]){
+    await toggle(true)
+    for(let i=0;i<30&&(await host('state')).autoStart!==expected;i++)await delay(50)
+    assert.equal((await host('state')).autoStart,expected)
+    await delay(80)
+    assert.equal(await toggle(false),expected)
+  }
+  await host('select',id)
+  assert.equal(live.get(id),tool)
+  assert.ok(tool.view)
+  assert.equal((await tool.service.call('$status')).clients,1)
+  await host('select','settings')
+  await host('disable',id)
+  assert.equal(live.has(id),false)
+  await delay(600)
+  await host('enable',id)
+  assert.ok(live.get(id).service&&!live.get(id).view)
+  await host('disable',id)
+  console.log('Headless plugin, assistant alert, login toggle, lazy UI reuse and shutdown passed')
+}

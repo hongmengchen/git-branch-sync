@@ -13,7 +13,7 @@ export interface Plugin {
   icon?: string
   methods?: string[]
   permissions: string[]
-  contributes?: {linkedCleanup?: 1; commands?: string[]; shortcuts?: Record<string,string>; events?: string[]; links?: string[]; provides?: string; label?: string; split?: number; schedule?: boolean; serial?: boolean | string[]; migrateMode?: boolean}
+  contributes?: {background?: boolean; linkedCleanup?: 1; commands?: string[]; shortcuts?: Record<string,string>; events?: string[]; links?: string[]; provides?: string; label?: string; split?: number; schedule?: boolean; serial?: boolean | string[]; migrateMode?: boolean}
 }
 export interface CatalogItem extends Pick<Plugin,'id'|'name'|'version'|'description'> {
   builtin?: boolean
