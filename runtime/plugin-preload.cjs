@@ -1,5 +1,6 @@
 const {ipcRenderer,contextBridge}=require('electron')
 contextBridge.exposeInMainWorld('desk',{
+  ...(process.argv.includes('--linked-cleanup') ? {linked:(action,data)=>ipcRenderer.invoke('linked',action,data)} : {}),
   route:(kind,data)=>ipcRenderer.invoke("route",kind,data),
   invoke:(method,...args)=>ipcRenderer.invoke('plugin',method,...args),
   on:(event,handler)=>{

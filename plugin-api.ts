@@ -13,7 +13,7 @@ export interface Plugin {
   icon?: string
   methods?: string[]
   permissions: string[]
-  contributes?: {commands?: string[]; shortcuts?: Record<string,string>; events?: string[]; links?: string[]; provides?: string; label?: string; split?: number; schedule?: boolean; serial?: boolean | string[]; migrateMode?: boolean}
+  contributes?: {linkedCleanup?: 1; commands?: string[]; shortcuts?: Record<string,string>; events?: string[]; links?: string[]; provides?: string; label?: string; split?: number; schedule?: boolean; serial?: boolean | string[]; migrateMode?: boolean}
 }
 export interface CatalogItem extends Pick<Plugin,'id'|'name'|'version'|'description'> {
   builtin?: boolean
@@ -21,6 +21,9 @@ export interface CatalogItem extends Pick<Plugin,'id'|'name'|'version'|'descript
 }
 export type TerminalEntry = {runtime:'node';file:string;args?:string[]} | {runtime:'external';command:string;args?:string[]}
 export interface Desk {
+  /** Restricted to the two first-party desktop participants. */
+  linked?(action:'review', payload:{agent:string;id:string}|{folder:string;id:string}):Promise<void>
+  linked?(action:'counts', payload:{folder:string}):Promise<Record<string,{total:number;active:boolean}>>
   route?(kind:'session'|'git'|'resume', payload:{project?:string;id?:string;agent?:string}):Promise<void>
   invoke(method: string, ...args: unknown[]): Promise<unknown>
   on(event: string, fn: (value: unknown) => void): () => void

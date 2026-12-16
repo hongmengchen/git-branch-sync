@@ -1,0 +1,16 @@
+.linked{max-width:740px;margin-top:24px;overflow-wrap:anywhere}
+.linked .row,.linked label{min-height:36px;padding:5px 0}
+.linked h1{margin:18px 0 10px}
+.linked h2{margin:16px 0 8px;font-size:14px}
+.linked label{cursor:pointer;gap:10px}
+.linked label:hover{background:var(--panel)}
+.linked small,.linked span,.linked code{color:var(--muted);font-size:12px}
+.linked small{min-width:68px}
+.linked strong{flex:1}
+.linked p{line-height:1.65;margin:13px 0}
+.linked .linked-state,.linked pre{padding:12px;border-radius:8px;background:var(--panel);white-space:pre-wrap;margin:14px 0}
+.linked .error,.linked .danger{background:var(--warn-bg);padding:10px}
+.linked .done{color:var(--ok)}
+.linked-task{font-size:11px;color:var(--accent);padding:0 6px;height:23px}
+.linked .primary{margin-top:12px}
+.linked progress{width:100%;height:6px;accent-color:var(--accent)}

@@ -40,7 +40,15 @@ let scheduledId,installing=false
 let win,tray,quitting=false,settings,installed,active,legacyMode,gitState={},working=''
 let update='idle',updateText='',catalog=[],builtins=[]
 const live=new Map(),errors=new Map()
-const pinned=new Set(['plugins','settings','discover','terminal'])
+const participants={session:'harness-sessions',git:'git-branch-manager'}
+function participant(id){return Object.keys(participants).find(role=>participants[role]===id)}
+const linked=require('./linked.cjs').createLinked({notify,call:async(role,method,...args)=>{
+  const id=participants[role],tool=live.get(id)
+  if(!desk || !installed[id]?.enabled || installed[id].web || tool?.manifest.contributes?.linkedCleanup!==1 || !tool.service)
+    throw Error('请在插件中心更新并启用会话 1.8+ 和分支 1.4+')
+  return tool.service.call(method,...args)
+}})
+const pinned=new Set(['linked','plugins','settings','discover','terminal'])
 const entries=require('./entries.cjs')
 const {locals}=require('./local.cjs')
 const {Terminals}=require('./terminals.cjs')
@@ -103,7 +111,7 @@ function save(file,data){
   fs.renameSync(file+'.tmp',file)
 }
 function jobs(){return Object.values(gitState.jobs||{})}
-function busy(){return terminals.tabs.size>0||jobs().some(x=>x.busy)||[...live.values()].some(x=>x.service?.pending.size)}
+function busy(){return linked.state?.busy||terminals.tabs.size>0||jobs().some(x=>x.busy)||[...live.values()].some(x=>x.service?.pending.size)}
 const artwork=new Map()
 function iconFor(id,current){
   if(!current?.version||current.web)return
@@ -120,7 +128,7 @@ function iconFor(id,current){
   return artwork.get(key)
 }
 function snapshot(){
-  return {desk,project:settings.project,launchers:launchers(),name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,
+  return {desk,linked:linked.state,project:settings.project,launchers:launchers(),name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,
     running:jobs().filter(x=>x.running).length,
     tools:catalog.map(item=>{
       const current=installed[item.id]
@@ -181,6 +189,7 @@ function harden(wc){
   wc.session.setPermissionRequestHandler((_wc,_perm,done)=>done(false))
 }
 function native(manifest,action,value){
+  if(manifest.id===participants.git && manifest.type!=='web' && (action==='linked-archive'||action==='linked-check'))return linked.gate(action,value)
   const permission={directory:'dialogs',confirm:'dialogs',trash:'trash',copy:'copy',external:'external'}[action]
   if(!permission || !manifest.permissions.includes(permission)) throw Error('操作未授权')
   if(action==='directory')return dialog.showOpenDialog(win,value)
@@ -209,7 +218,7 @@ async function start(id,item=installed[id]){
   const split=manifest.contributes?.split
   const lifetime=await activate()
   const view=new WebContentsView({webPreferences:{sandbox:true,nodeIntegration:false,contextIsolation:true,
-    additionalArguments:split?['--desk-split='+Number(split)]:[],partition:item.web?'web-'+require('node:crypto').randomUUID():'persist:'+id,preload:path.join(__dirname,item.web?'web-preload.cjs':'plugin-preload.cjs')}})
+    additionalArguments:[...(split?['--desk-split='+Number(split)]:[]),...(desk&&participant(id)&&manifest.contributes?.linkedCleanup===1?['--linked-cleanup']:[])],partition:item.web?'web-'+require('node:crypto').randomUUID():'persist:'+id,preload:path.join(__dirname,item.web?'web-preload.cjs':'plugin-preload.cjs')}})
   const wc=view.webContents,tool={view,manifest,lifetime}
   harden(wc)
   view.setVisible(false)
@@ -229,6 +238,7 @@ async function start(id,item=installed[id]){
   lifetime.own(()=>wc.off('render-process-gone',crash))
   function event(name,value){
     if(live.get(id)!==tool)return
+    if(id===participants.git && name==='cleanup-progress')linked.progress(value.items)
     if(id===scheduledId && name==='state'){gitState=value;refreshTray();notify()}
     if(name==='session-tray' && manifest.contributes?.provides==='session'){
       tool.preview=value
@@ -247,6 +257,8 @@ async function start(id,item=installed[id]){
     lifetime.own(()=>tool.service.close())
     if(id===scheduledId)event('state',(await tool.service.call('initial')).state)
     if(manifest.contributes?.migrateMode && legacyMode!==null)await tool.service.call('mode',legacyMode!=='false',true)
+    if(!smoke && id===participants.session && item.enabled && manifest.contributes?.linkedCleanup===1)
+      await tool.service.call('codex-hooks','ensure').catch(()=>{})
     await wc.loadFile(path.join(root,manifest.ui))
     for(let tries=0;tries<60;tries++){
       if(await wc.executeJavaScript("!!window.desk && !!document.body.innerText.trim()")){if(settings.project)contextFor(id,{project:settings.project,initial:true});return}
@@ -279,6 +291,7 @@ async function grant(entry){
   return result.response===1
 }
 async function manage(action,id){
+  if(linked.state?.busy && participant(id))throw Error('请等待关联清理结束')
   const entry=catalog.find(x=>x.id===id)
   if(!entry || !desk || pinned.has(id))throw Error('未知插件')
   const old=installed[id]
@@ -308,7 +321,7 @@ async function manage(action,id){
     return
   }
   if(action==='enable'){
-    await start(id)
+    await start(id,{...old,enabled:true})
     old.enabled=true
     persist();layout();return
   }
@@ -409,6 +422,7 @@ function initUpdates(){
 }
 async function host(action,id,value){
   if(action==='state')return snapshot()
+  if(desk && action==='linked-run' && active==='linked')return linked.execute(value)
   if(action==='copy'&&typeof value==='string'&&value.length<=1e6)return clipboard.writeText(value)
   if(action==='paste')return clipboard.readText().slice(0,1e6)
   if(action==='close-terminal'){
@@ -481,6 +495,17 @@ async function init(){
     if(e.sender===win.webContents&&e.senderFrame===e.sender.mainFrame&&active==='terminal'&&data)terminals.send(id,data)
   })
   ipcMain.handle('route',route)
+  ipcMain.handle('linked',async(e,action,data)=>{
+    const source=participant(active),tool=live.get(active)
+    if(!desk || !source || !tool || e.sender!==tool.view.webContents || e.senderFrame!==e.sender.mainFrame ||
+       tool.manifest.type==='web'||tool.manifest.contributes?.linkedCleanup!==1 || installing || quitting)throw Error('未授权的清理入口')
+    if(action==='counts' && source==='git')return linked.counts(data.folder)
+    if(action!=='review'||linked.state?.busy)throw Error('请等待当前关联任务结束')
+    if(!Object.values(participants).every(id=>installed[id]?.enabled && !installed[id].web && live.get(id)?.manifest.contributes?.linkedCleanup===1))
+      throw Error('请在插件中心启用会话 1.8+ 和分支 1.4+')
+    await select('linked')
+    await linked.review(source,data)
+  })
   ipcMain.handle('host',(e,...args)=>{
     if(e.sender!==win.webContents||e.senderFrame!==e.sender.mainFrame)throw Error('无效窗口')
     return host(...args)
@@ -493,7 +518,7 @@ async function init(){
     const tool=[...live.values()].find(x=>x.view.webContents===e.sender)
     if(quitting||installing)throw Error('正在更新')
     if(!tool)return // A renderer may send its final request while being detached.
-    if(e.senderFrame!==e.sender.mainFrame||!tool.manifest.methods.includes(method))throw Error('未授权的方法')
+    if(e.senderFrame!==e.sender.mainFrame||!tool.manifest.methods.includes(method)||/^(git\.cleanup\.|session\.)/.test(method)|| (method==='codex-hooks'&&args[0]==='ensure'))throw Error('未授权的方法')
     return tool.service.call(method,...args)
   })
   win.on('resize',layout)
@@ -516,6 +541,9 @@ async function init(){
     try{await start(scheduledId)}catch(e){errors.set(scheduledId,e.message)}
   }
   await host('select',installed[settings.lastTool]?.enabled?settings.lastTool:catalog.find(x=>installed[x.id]?.enabled)?.id||'plugins')
+  if(desk && installed[participants.session]?.enabled && !installed[participants.session].web){
+    try{await start(participants.session)}catch(e){errors.set(participants.session,e.message)}
+  }
   if(desk&&!smoke)control=require('./bridge.cjs').serve(dir,async(action,id)=>{
     if(action==='refresh-local'){if(!locals(dir).find(e=>e.id===id)?.enabled)await terminals.shutdown(id);notify();return}
     if(action==='lock'&&installed[id]?.locked)return
@@ -544,7 +572,7 @@ else {
       })
       return
     }
-    if(!quitting && busy() && jobs().some(x=>x.busy)){
+    if(!quitting && (linked.state?.busy || jobs().some(j=>j.busy))){
       e.preventDefault()
       dialog.showMessageBox(win,{message:'Git 任务进行中，请在操作完成后退出。'})
       return
