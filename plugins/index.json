@@ -59,9 +59,9 @@
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "0.4.0",
-    "description": "本地 Skill 使用排行与逐次记录",
-    "sha256": "f10d0b0d10f157536ae15e5917fcde020286be8b633c80546447fe30045d2564",
+    "version": "0.5.0",
+    "description": "本地技能使用趋势、关联会话和 SKILL.md 预览",
+    "sha256": "1edccccccee08c9712a409f1faaa40dbae9cb4acd879b67fdeec359c3da230cf",
     "builtin": true,
     "contributes": {
       "events": [
