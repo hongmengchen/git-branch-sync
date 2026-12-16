@@ -5,7 +5,7 @@ import logo from '../assets/icon.svg'
 import './ui.css'
 import PetSettings from './pet-settings.jsx'
 import Linked from './linked.jsx'
-import {AppUpdates,Progress,UpdateDock,time} from './updates.jsx'
+import {ReleaseNotes,AppUpdates,Progress,UpdateDock,time} from './updates.jsx'
 import Console from './console.jsx'
 import {TerminalSquare,FolderOpen} from 'lucide-react'
 
@@ -70,6 +70,7 @@ function App(){
         {tools.filter(t=>active==='discover'||t.current).map(t=><section key={t.id}>
           <b className="app-icon"><Icon id={t.id} tool={t}/></b><div className="text"><strong>{t.name}</strong> <code className="version">v{t.current||t.version}{t.newer?' → v'+t.version:''}</code>
           <div className="progress-slot">{t.progress?<Progress {...t.progress} label={t.name+' 更新进度'}/>:<p>{t.description}</p>}</div>
+          {t.newer&&<ReleaseNotes notes={typeof t.notes==='string'?t.notes:''} open={t.web?null:()=>run('release',t.id,t.version)}/>}
           {t.web&&<p>受限网页 · {t.source.kind==='git'?t.source.repo:t.source.package}</p>}
           {t.web&&t.permissions?.includes('clipboard.write')&&<button className="grant" disabled={pluginBusy} onClick={()=>run('permission',t.id)}>{t.grants?.length?'撤销剪贴板权限':'授权写入剪贴板'}</button>}{t.error&&<p role="alert">{t.error}</p>}</div>
           {t.current&&<small>{t.locked?'版本已锁定 · ':''}{t.error?'启动异常':t.enabled?'已启用':'已停用'}</small>}

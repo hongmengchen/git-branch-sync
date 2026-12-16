@@ -16,7 +16,7 @@ try{rel=api()}catch(e){if(!String(e.stderr).includes('404'))throw e}
 if(!rel){
  assert.equal(gh('api','repos/'+repo+'/commits/main','--jq','.sha').trim(),process.env.GITHUB_SHA,'main changed during build')
  const flags=channel==='beta'?['--prerelease','--latest=false']:[]
- gh('release','create',tag,...items.map(n=>path.join(dir,n)),'--repo',repo,'--target',process.env.GITHUB_SHA,'--title',tag,'--generate-notes',...flags)
+ gh('release','create',tag,...items.map(n=>path.join(dir,n)),'--repo',repo,'--target',process.env.GITHUB_SHA,'--title',tag,'--notes-file',require('./notes.cjs').file(version,'stage'),...flags)
  rel=api()
 }
 assert.equal(rel.prerelease,channel==='beta')

@@ -45,6 +45,10 @@ jobs:
               if("sha256:$((Get-FileHash (Join-Path artifacts $asset.name)).Hash)" -ne $asset.digest){throw 'Invalid asset'}
             }
           }
+          if($env:MODE -ne 'retry'){
+            node .host/distribution/notes.cjs $env:VERSION
+            if($LASTEXITCODE){throw 'Missing release notes'}
+          }
           node .host/distribution/verify.cjs $id $env:VERSION $env:CHANNEL artifacts
           if($LASTEXITCODE){throw 'Release contract failed'}
           if($id -eq 'harness-desk'){
@@ -68,6 +72,7 @@ jobs:
           name: channels
           path: |
             npm-out/*.tgz
+            releases/*.md
             artifacts/winget
             .host/distribution/*.cjs
             .host/distribution/readback.ps1

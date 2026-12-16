@@ -9,7 +9,7 @@ function fixture(rows,fail=false){
   const actions=[]
   const tool=createLinked({notify(){},call:async(role,method,...args)=>{
     if(method==='session.associations')return {rows:structuredClone(rows),errors:[]}
-    if(method==='session.check')return 'r'
+    if(method==='session.check')return rows.find(r=>r.provider===args[0]).revision||'r'
     if(method==='git.cleanup.roots')return {trees}
     if(method==='git.cleanup.preview')return {trees,main,token:'test',candidate:{id:'branch:topic',name:'topic',local:{worktree:wt},remotes:[]}}
     if(method==='harness-change'){
@@ -65,4 +65,15 @@ test('same branch elsewhere cannot join, detached tree matches by root',()=>{
  assert.equal(relate([session('codex',wt+'-other')],trees).size,0)
  const detached=[trees[0],{worktree:wt,detached:true,HEAD:'abcd'}]
  assert.ok(relate([{...session('codex'),recordedBranch:null}],detached).has('worktree:'+wt))
+})
+
+test('a changed transcript blocks the Git gate even at the same timestamp',async()=>{
+ const rows=[session('codex')]
+ const {tool,review,run,actions}=fixture(rows)
+ await review()
+ rows[0].revision='replacement'
+ await run()
+ assert.equal(tool.state.phase,'error')
+ assert.match(tool.state.text,/重新审查/)
+ assert.deepEqual(actions,[])
 })
