@@ -25,9 +25,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.2.0",
-    "description": "本地 Codex 和 Claude Code 会话",
-    "sha256": "dfddaa419ad55365d9d3c17d1800425b4f76b772253ee55a6b67cd10df32c310",
+    "version": "1.3.0",
+    "description": "本地 Codex、Claude Code 与 Antigravity 会话",
+    "sha256": "2a4c990d7cd61358e2fdf5ab0b22d73b89b2a34cceb1e109e382e1b83e8feea4",
     "builtin": true,
     "contributes": {
       "label": "会话",
