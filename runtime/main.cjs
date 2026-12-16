@@ -11,7 +11,12 @@ const {trayEntries}=require('./tray-status.cjs')
 const {validate,readManifest,discover,download,unpack}=require('./catalog.cjs')
 const pkg=require('../package.json')
 const desk=pkg.name==='harness-desk'
+const {onStartup,loginItem}=require('./startup.cjs')
 const smoke=!app.isPackaged && process.argv.includes('--smoke')
+const testingStartup=smoke&&desk&&!!process.env.HD_BACKGROUND_ZIP
+const login=loginItem(testingStartup?require('./smoke.cjs').loginFixture():app,
+  testingStartup || (desk&&app.isPackaged&&process.platform==='win32'))
+let autoStart
 const testHome=smoke?fs.mkdtempSync(path.join(os.tmpdir(),'hmck-test-')):null
 if(smoke){
   Object.assign(process.env,{USERPROFILE:testHome,HOME:testHome,LOCALAPPDATA:testHome,APPDATA:testHome,CODEX_HOME:path.join(testHome,'.codex'),CLAUDE_CONFIG_DIR:path.join(testHome,'.claude')})
@@ -105,10 +110,10 @@ async function openTerminal(id,project=settings.project,extra=[]){
 }
 function contextFor(id,ctx){
  const t=live.get(id)
- if(t&&!installed[id]?.web&&t.manifest.contributes?.events?.includes('project'))t.view.webContents.send('tool:project',ctx)
+ if(t&&!installed[id]?.web&&t.manifest.contributes?.events?.includes('project'))t.view?.webContents.send('tool:project',ctx)
 }
 async function route(e,kind,data){
- const from=[...live.values()].find(t=>t.view.webContents===e.sender)
+ const from=[...live.values()].find(t=>t.view?.webContents===e.sender)
  if(!desk||!from||from.manifest.type==='web'||active!==from.manifest.id||e.senderFrame!==e.sender.mainFrame||!from.manifest.contributes?.links?.includes(kind))throw Error('未授权跳转')
  if(kind==='resume')return openTerminal(data.agent,data.project,entries.sessionArgs(data.agent,data.id))
  const target=catalog.find(x=>installed[x.id]?.enabled&&!installed[x.id]?.web&&x.contributes?.provides===kind)
@@ -147,7 +152,7 @@ function iconFor(id,current){
   return artwork.get(key)
 }
 function snapshot(){
-  return {desk,pet:pet?.state(),linked:linked.state,project:settings.project,launchers:launchers(),name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,appNotes,
+  return {desk,autoStart,pet:pet?.state(),linked:linked.state,project:settings.project,launchers:launchers(),name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,appNotes,
     appTransfer,availableVersion,appChecked,pluginJob,checkingCatalog,catalogError,catalogChecked,
     running:jobs().filter(x=>x.running).length,
     tools:catalog.map(item=>{
@@ -204,6 +209,7 @@ function layout(){
   const [width,height]=win.getContentSize()
   const x=desk?72:0,y=44
   for(const [id,{view}] of live){
+    if(!view)continue
     view.setBounds({x,y,width:Math.max(1,width-x),height:Math.max(1,height-y-26)})
     view.setVisible(active===id && !errors.has(id))
   }
@@ -237,32 +243,47 @@ function locationFor(id,item){
   if(!semver.valid(item.version)||semver.valid(item.version)!==item.version)throw Error('版本无效')
   return item.local?path.join(pluginDir,id,item.version):path.join(bundled,id)
 }
-async function start(id,item=installed[id]){
-  if(live.has(id))return
-  errors.delete(id)
+const starting=new Map()
+async function start(id,item=installed[id],background=false){
+  const pending=starting.get(id)
+  if(pending){await pending;return start(id,item,background)}
+  if(live.get(id)?.view || (background && live.has(id)))return
+  const task=activateTool(id,item,background)
+  starting.set(id,task)
+  try{await task}finally{starting.delete(id)}
+}
+async function activateTool(id,item,background){
   const root=locationFor(id,item)
-  const manifest=readManifest(root,id,item.version,item.web)
-  const split=manifest.contributes?.split
-  const lifetime=await activate()
-  const view=new WebContentsView({webPreferences:{sandbox:true,nodeIntegration:false,contextIsolation:true,
-    additionalArguments:[...(split?['--desk-split='+Number(split)]:[]),...(desk&&participant(id)&&manifest.contributes?.linkedCleanup===1?['--linked-cleanup']:[])],partition:item.web?'web-'+require('node:crypto').randomUUID():'persist:'+id,preload:path.join(__dirname,item.web?'web-preload.cjs':'plugin-preload.cjs')}})
-  const wc=view.webContents,tool={view,manifest,lifetime}
-  harden(wc)
-  view.setVisible(false)
-  win.contentView.addChildView(view)
+  const existing=live.get(id)
+  const manifest=existing?.manifest||readManifest(root,id,item.version,item.web)
+  if(background&&!onStartup(item,manifest))return
+  errors.delete(id)
+  const lifetime=existing?.lifetime||await activate()
+  const tool=existing||{manifest,lifetime}
   live.set(id,tool)
-  lifetime.own(()=>{
-    if(!win.isDestroyed())win.contentView.removeChildView(view)
-    if(!wc.isDestroyed())wc.close()
-  })
   function failed(message){
     if(live.get(id)!==tool)return
     errors.set(id,message)
     stop(id).finally(notify)
   }
-  const crash=()=>failed('页面意外退出')
-  wc.on('render-process-gone',crash)
-  lifetime.own(()=>wc.off('render-process-gone',crash))
+  function attach(){
+    const split=manifest.contributes?.split
+    const view=new WebContentsView({webPreferences:{sandbox:true,nodeIntegration:false,contextIsolation:true,
+      additionalArguments:[...(split?['--desk-split='+Number(split)]:[]),...(desk&&participant(id)&&manifest.contributes?.linkedCleanup===1?['--linked-cleanup']:[])],partition:item.web?'web-'+require('node:crypto').randomUUID():'persist:'+id,preload:path.join(__dirname,item.web?'web-preload.cjs':'plugin-preload.cjs')}})
+    const wc=view.webContents
+    tool.view=view
+    harden(wc)
+    view.setVisible(false)
+    win.contentView.addChildView(view)
+    lifetime.own(()=>{
+      if(!win.isDestroyed())win.contentView.removeChildView(view)
+      if(!wc.isDestroyed())wc.close()
+    })
+    const crash=()=>failed('页面意外退出')
+    wc.on('render-process-gone',crash)
+    lifetime.own(()=>wc.off('render-process-gone',crash))
+    return wc
+  }
   function event(name,value){
     if(live.get(id)!==tool)return
     if(name==='assistant' && !item.web && manifest.contributes?.events?.includes('assistant')){
@@ -279,16 +300,21 @@ async function start(id,item=installed[id]){
       refreshTray()
       return
     }
-    wc.send('tool:'+name,value)
+    tool.view?.webContents.send('tool:'+name,value)
   }
   try{
     if(item.web){
+      attach()
       await require('./web-view.cjs').mount(tool,root,item,win,()=>live.get(id)===tool&&active===id&&win.isFocused())
       return
     }
-    tool.service=await connect({root,manifest,dir:path.join(config,id),cache:path.join(cache,id),legacy,worker,
-      native:(action,value)=>native(manifest,action,value),event,failed})
-    lifetime.own(()=>tool.service.close())
+    if(!existing){
+      tool.service=await connect({root,manifest,dir:path.join(config,id),cache:path.join(cache,id),legacy,worker,
+        native:(action,value)=>native(manifest,action,value),event,failed})
+      lifetime.own(()=>tool.service.close())
+    }
+    if(background)return
+    const wc=attach()
     if(id===scheduledId)event('state',(await tool.service.call('initial')).state)
     if(manifest.contributes?.migrateMode && legacyMode!==null)await tool.service.call('mode',legacyMode!=='false',true)
     if(!smoke && id===participants.session && item.enabled && manifest.contributes?.linkedCleanup===1)
@@ -305,6 +331,7 @@ async function select(id){
   if(pluginJob===id && ['applying','rollback'].includes(pluginProgress.get(id)?.phase))id='plugins'
   if(!pinned.has(id) && !installed[id]?.enabled)throw Error('请先启用插件')
   active=id
+  if(id==='settings')autoStart=login.read()
   if(!pinned.has(id)&&settings.lastTool!==id){
     settings.lastTool=id
     save(settingsFile,settings)
@@ -329,6 +356,7 @@ async function grant(entry){
 async function manage(action,id,automatic=false){
   if(linked.state?.busy && participant(id))throw Error('请等待关联清理结束')
   const entry=catalog.find(x=>x.id===id)
+  if(starting.has(id))throw Error('插件启动中，请稍后重试')
   if(!entry || !desk || pinned.has(id))throw Error('未知插件')
   const old=installed[id]
   if(action==='unlock'&&old?.version){old.locked=false;persist();return}
@@ -358,7 +386,9 @@ async function manage(action,id,automatic=false){
     return
   }
   if(action==='enable'){
-    await start(id,{...old,enabled:true})
+    const enabled={...old,enabled:true}
+    const manifest=readManifest(locationFor(id,enabled),id,enabled.version,enabled.web)
+    await start(id,enabled,active!==id&&onStartup(enabled,manifest))
     old.enabled=true
     persist();layout();return
   }
@@ -417,8 +447,7 @@ async function manage(action,id,automatic=false){
   await stop(id)
   if(loaded&&!old?.web)await delay(2700)
   try{
-    await start(id,next)
-    if(!next.enabled)await stop(id)
+    if(next.enabled)await start(id,next)
     installed[id]=next
     persist()
     layout()
@@ -629,6 +658,10 @@ async function host(action,id,value){
       for(const key of live.keys())contextFor(key,{project:settings.project,initial:false})
     }
     else if(action==='setting'){
+      if(id==='autoStart'){
+        try{login.set(value)}finally{autoStart=login.read()}
+        return
+      }
       if(id==='theme'&&['system','dark','light'].includes(value))settings.theme=nativeTheme.themeSource=value
       if(['autoDownload','autoInstall','onExit','autoPlugins'].includes(id)&&typeof value==='boolean')settings.updates[id]=value
       autoUpdater.autoDownload=settings.updates.autoDownload
@@ -646,6 +679,7 @@ function merge(base,extra){
 }
 async function init(){
   if(smoke)require('./smoke.cjs').seed(legacy)
+  autoStart=login.read()
   const old=desk&&!fs.existsSync(settingsFile)?read(legacy,{}):{}
   settings=read(settingsFile,{theme:'system',updates:{autoDownload:old.updates?.autoDownload!==false,autoInstall:old.updates?.autoInstall===true}})
   settings.updates={autoDownload:true,autoInstall:false,onExit:true,autoPlugins:false,...settings.updates}
@@ -661,6 +695,9 @@ async function init(){
     if(prev?.locked&&prev.local)continue
     if(!prev || (!prev.removed&&(!prev.local||semver.gte(item.version,prev.version))))installed[item.id]={version:item.version,enabled:prev?.enabled??true}
   }
+  if(testingStartup){
+    require('./smoke.cjs').seedBackground({catalog,installed,pluginDir,config})
+  }
   persist()
   Menu.setApplicationMenu(null)
   win=new BrowserWindow({width:1240,height:812,minWidth:desk?970:880,minHeight:620,title:pkg.productName,
@@ -673,7 +710,7 @@ async function init(){
   ipcMain.handle('route',route)
   ipcMain.handle('linked',async(e,action,data)=>{
     const source=participant(active),tool=live.get(active)
-    if(!desk || !source || !tool || e.sender!==tool.view.webContents || e.senderFrame!==e.sender.mainFrame ||
+    if(!desk || !source || !tool || e.sender!==tool.view?.webContents || e.senderFrame!==e.sender.mainFrame ||
        tool.manifest.type==='web'||tool.manifest.contributes?.linkedCleanup!==1 || installing || quitting)throw Error('未授权的清理入口')
     if(action==='counts' && source==='git')return linked.counts(data.folder)
     if(action!=='review'||linked.state?.busy)throw Error('请等待当前关联任务结束')
@@ -687,11 +724,11 @@ async function init(){
     return host(...args)
   })
   ipcMain.handle('web-ready',e=>{
-    const tool=[...live.values()].find(x=>x.view.webContents===e.sender)
+    const tool=[...live.values()].find(x=>x.view?.webContents===e.sender)
     if(tool?.ready&&e.senderFrame===e.sender.mainFrame)tool.ready()
   })
   ipcMain.handle('plugin',(e,method,...args)=>{
-    const tool=[...live.values()].find(x=>x.view.webContents===e.sender)
+    const tool=[...live.values()].find(x=>x.view?.webContents===e.sender)
     if(quitting||installing)throw Error('正在更新')
     if(!tool)return // A renderer may send its final request while being detached.
     if(e.senderFrame!==e.sender.mainFrame||!tool.manifest.methods.includes(method)||/^(git\.cleanup\.|session\.)/.test(method)|| (method==='codex-hooks'&&args[0]==='ensure'))throw Error('未授权的方法')
@@ -734,13 +771,22 @@ async function init(){
   }
   await win.loadFile(path.join(__dirname,'../shell/index.html'))
   legacyMode=desk?await win.webContents.executeJavaScript("localStorage.getItem('harnessDesk.finalMessages')"):null
-  if(!smoke)show()
+  if(!smoke && !(tray && desk && process.argv.includes('--start-in-tray')))show()
   if(scheduledId&&installed[scheduledId]?.enabled){
     try{await start(scheduledId)}catch(e){errors.set(scheduledId,e.message)}
   }
   await host('select',installed[settings.lastTool]?.enabled?settings.lastTool:catalog.find(x=>installed[x.id]?.enabled)?.id||'plugins')
   if(desk && installed[participants.session]?.enabled && !installed[participants.session].web){
     try{await start(participants.session)}catch(e){errors.set(participants.session,e.message)}
+  }
+  if(desk){
+    // Read installed manifests, never grant activation based on a newer catalog version.
+    await Promise.all(catalog.map(async ({id,web})=>{
+      const item=installed[id]
+      if(web||!item?.enabled||item.web||live.has(id)||errors.has(id))return
+      try{await start(id,item,true)}catch(err){errors.set(id,err.message)}
+    }))
+    notify()
   }
   if(desk&&!smoke)control=require('./bridge.cjs').serve(dir,async(action,id)=>{
     if(action==='refresh-local'){if(!locals(dir).find(e=>e.id===id)?.enabled)await terminals.shutdown(id);notify();return}
@@ -753,7 +799,8 @@ async function init(){
     const labels=trayMenu().items.map(item=>item.label)
     if(!labels.includes('设置') || !labels.includes('退出 '+pkg.productName))throw Error('托盘菜单不完整')
     if(builtins.some(x=>x.contributes?.provides==='session' && x.methods?.includes('list-view')) && !labels.includes('会话 · 最近更新'))throw Error('托盘缺少会话视图')
-    await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed,updateOnePlugin,previews,pet})
+    if(testingStartup)await require('./smoke.cjs').checkBackground({win,live,host,pet})
+    else await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed,updateOnePlugin,previews,pet})
     app.exit(0)
   }
 }
