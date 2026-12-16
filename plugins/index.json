@@ -2,9 +2,9 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "description": "分支、同步和工作区变更",
-    "sha256": "5afb154c9d7b6cc156ed408f42db2e48e2b080110b0f4b2a222c96c7fd733c47",
+    "sha256": "599bc28078487269c965a07c2f20af8eb7cbfd478d9ff2716d27df90d05e06b5",
     "builtin": true,
     "contributes": {
       "label": "分支",
@@ -21,14 +21,15 @@
       "provides": "git",
       "links": [],
       "linkedCleanup": 1
-    }
+    },
+    "notes": "## 修复\r\n\r\n单个远程不可达时保留其余扫描结果，可按远程查看原因、上次结果和单独重试。\r\n\r\n## 改进\r\n\r\n独立版在更新前展示变更内容。过期记录只读，必要的远程复核未完成时阻止删除。\r\n\r\n## 兼容性\r\n\r\n无需迁移仓库配置。"
   },
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.8.0",
+    "version": "1.8.1",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "65841137bd6620b1daa029591084cb99c1663e3d1415f5c75748d2c2c1a970af",
+    "sha256": "bf6701864263396fc16d61dc24a0197e87a4b52150f90e14c08a539acebefa53",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -54,14 +55,15 @@
         "git"
       ],
       "linkedCleanup": 1
-    }
+    },
+    "notes": "## 修复\r\n\r\nCodex 只保留压缩日志时，关联清理、归档、恢复和删除可以正确核实会话。\r\n\r\n## 改进\r\n\r\n确认前后复核文件身份与内容，遇到损坏、缺失或两种格式并存时说明原因并停止。独立版可在更新前查看版本说明。\r\n\r\n## 兼容性\r\n\r\n所有写操作仍由 Codex 官方接口完成。请使用支持压缩日志的 Codex 版本。"
   },
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "description": "本地技能使用趋势、关联会话和 SKILL.md 预览",
-    "sha256": "1edccccccee08c9712a409f1faaa40dbae9cb4acd879b67fdeec359c3da230cf",
+    "sha256": "54222fce37ce4b17a22257feaf8cd0797fc3e7ef541b15ada55671a44bdad50c",
     "builtin": true,
     "contributes": {
       "events": [
@@ -75,7 +77,8 @@
       "links": [
         "session"
       ]
-    }
+    },
+    "notes": "## 修复\n\n统计 Codex 活动和归档目录中的压缩会话，覆盖自定义目录。\n\n## 改进\n\n流式读取，无需生成解压副本。损坏日志计入失败并在下次刷新重试。独立版可在更新前查看版本说明。\n\n## 兼容性\n\n首次重新扫描可能耗时更长，历史次数可能因补计而增加。"
   },
   {
     "id": "argo-token",
