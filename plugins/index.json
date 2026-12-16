@@ -25,9 +25,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.4.0",
+    "version": "1.7.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "74d1eed7447537ba9c68d4b6e7c4a08848e4054901c1764d56afcf756e8b6454",
+    "sha256": "7fce24511e0a7834f11924d29a6f4b94dbd249e2848a5945cc26ca172b0a6f88",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -35,7 +35,9 @@
       "migrateMode": true,
       "serial": [
         "mode",
-        "list-view"
+        "list-view",
+        "harness-change",
+        "codex-hooks"
       ],
       "events": [
         "project"
