@@ -59,6 +59,8 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  }
  for(const mod of modules)copy(base,'electron/'+mod+'.cjs')
  if(name==='harness-sessions'){
+ // A CLI client may start the shared worker before the desktop client.
+ if(identity.methods?.includes('codex-hooks'))copy(base,'electron/codex-hook-settings.cjs')
  // Keep retries of pre-1.3 packages byte-identical.
  if(fs.existsSync(path.join(base,'electron/codex-index.cjs'))){
    for(const mod of ['codex-index','codex-hook','antigravity'])copy(base,'electron/'+mod+'.cjs')
