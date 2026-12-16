@@ -55,6 +55,10 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  ['backend','branch-index','branch-url','branches','changes','cleanup','legacy-sync','scheduler','settings','sync','tray-status']
  for(const mod of modules)copy(base,'electron/'+mod+'.cjs')
  if(name==='harness-sessions'){
+ // Keep retries of pre-1.3 packages byte-identical.
+ if(fs.existsSync(path.join(base,'electron/codex-index.cjs'))){
+   for(const mod of ['codex-index','codex-hook','antigravity'])copy(base,'electron/'+mod+'.cjs')
+ }
  const dep='@anthropic-ai/claude-agent-sdk'
  pkg.dependencies={[dep]:read(path.join(src,'package-lock.json')).packages['node_modules/'+dep].version}
  const file=path.join(dir,'electron/harness-history.cjs')
@@ -65,7 +69,7 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  }
  }
  const info=name==='hd-sdk'?'Use defineTerminal({id:"local-example", name:"Git",command:"git",args:["status"]}) and serialize().':name==='create-hd-plugin'?'Run create-hd-plugin local-example to write a terminal manifest.':'Run '+Object.keys(pkg.bin)[0]+' --help for commands.'
- fs.writeFileSync(path.join(dir,'README.md'),'# '+pkg.name+'\n\n'+info+'\n\n[Documentation](https://github.com/hongmengchen/'+repo+') · MIT\n')
+ fs.writeFileSync(path.join(dir,'README.md'),'# '+pkg.name+'\n\n'+info+'\n\n[Documentation](https://github.com/hongmengchen/'+repo+') Â· MIT\n')
  for(const target of Object.values(pkg.bin||{})){
  const file=path.join(dir,target)
  assert(fs.readFileSync(file,'utf8').startsWith('#!/usr/bin/env node'))
