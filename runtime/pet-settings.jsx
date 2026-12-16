@@ -1,0 +1,45 @@
+import React from 'react'
+import {ArrowUpRight, RotateCcw, FolderOpen} from 'lucide-react'
+import idle from '../assets/pet/idle.png'
+import './pet-settings.css'
+
+export default function PetSettings({pet:p,run}){
+  const set=(k,v)=>run('pet',k,v)
+  const act=(k,id)=>run('pet-action',k,id)
+  const toggle=(k,title)=><label key={k}>{title}<input type="checkbox" role="switch"
+    checked={p[k]} onChange={e=>set(k,e.target.checked)} /></label>
+  return <div className="pet-settings">
+    <h2>桌面助手</h2>
+    <section className="pet-intro">
+      {!p.custom&&<img src={idle} width="56" alt=""/>}
+      <div><strong>{p.name}</strong>
+        <p>在桌面查看会话、清理和更新进展。点击消息返回对应工具。</p></div>
+      <div className="space"/>{toggle('enabled','桌面宠物')}
+    </section>
+    {p.notice&&<p role="alert">{p.notice}</p>}
+    {p.enabled&&<>
+      <section><strong>大小</strong>
+        {[80,112,144].map((n,i)=><button key={n} aria-pressed={p.size===n} onClick={()=>set('size',n)}>{['小','中','大'][i]}</button>)}
+        <div className="space"/><button onClick={()=>set('home')}><RotateCcw size={14}/>重置位置</button>
+      </section>
+      <section className="pet-switches">{toggle('fixed','固定位置')}{toggle('look','视线跟随')}{toggle('reduced','减少动画')}</section>
+      <section className="pet-switches">{toggle('waiting','等待确认')}{toggle('failed','执行失败')}{toggle('completed','任务完成')}</section>
+      <section>{toggle('private','隐藏任务详情')}<div className="space"/>
+        <button onClick={()=>act('mute')}>{p.mutedUntil>Date.now()?'恢复提醒':'暂停提醒一小时'}</button>
+        <button onClick={()=>act('clear')}>清除已结束</button>
+      </section>
+      {!!p.items.length&&<div className="pet-history" aria-label="助手消息">
+        {p.items.map(x=><button key={x.id} onClick={()=>act('open',x.id)}>
+          <span>{[x.source,x.detail].filter(Boolean).join(' · ')}</span>
+          <small>{new Date(x.at).toLocaleTimeString()}</small>
+          <strong>{x.label} {x.progress!=null&&x.progress+'%'}</strong><ArrowUpRight size={14}/>
+        </button>)}
+      </div>}
+    </>}
+    <section><button onClick={()=>set('import')}><FolderOpen size={15}/>导入角色</button>
+      {p.custom&&<button onClick={()=>set('reset')}>恢复砚青</button>}
+      <div className="space"/>
+      <button className="pet-credit" onClick={()=>set('source')}>砚青 · hongmengchen · CC BY 4.0 <ArrowUpRight size={14}/></button>
+    </section>
+  </div>
+}

@@ -29,12 +29,20 @@ export interface Desk {
   on(event: string, fn: (value: unknown) => void): () => void
 }
 export type Native = (action: 'confirm'|'directory'|'copy'|'trash'|'external', value: unknown) => Promise<unknown>
+/** Declare contributes.events: ['assistant']. The host resolves the source and return target. */
+export interface AssistantEvent {
+  taskId: string
+  status: 'working'|'waiting'|'review'|'failed'|'done'|'success'|'cancelled'
+  title?: string
+  progress?: number
+}
 export interface Backend {
   start(context: {
     dir: string
     cache: string
     legacy: string
     handle(method: string, fn: (native: Native, ...args: unknown[]) => unknown): void
+    emit(event: 'assistant', value: AssistantEvent): void
     emit(event: string, value: unknown): void
   }): Promise<void | (() => boolean)>
 }

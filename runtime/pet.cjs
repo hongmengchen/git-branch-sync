@@ -1,0 +1,222 @@
+const fs=require('node:fs')
+const path=require('node:path')
+const {BrowserWindow,screen,ipcMain,dialog,powerMonitor,shell}=require('electron')
+const {Inbox,watchCodex}=require('./pet-events.cjs')
+const {loadPack}=require('./pet-pack.cjs')
+const defaults={enabled:false,size:112,look:true,fixed:false,reduced:false,private:true,
+  waiting:true,failed:true,completed:true,mutedUntil:0}
+const clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
+
+exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,harden})=>{
+  const prefs=path.join(root,'assistant','settings.json')
+  const builtin=path.join(__dirname,'../assets/pet/manifest.json')
+  const folder=path.join(cache,'assistants')
+  const hooks=path.join(cache,'harness-sessions','codex-events')
+  const opts={...defaults}
+  try {
+    const saved=read(prefs,{})
+    for(const k of Object.keys(defaults))if(typeof saved[k]===typeof defaults[k])opts[k]=saved[k]
+    if(![80,112,144].includes(opts.size))opts.size=defaults.size
+    if(Number.isInteger(saved.pos?.x)&&Number.isInteger(saved.pos?.y))opts.pos=saved.pos
+    if(/^[a-f0-9]{64}$/.test(saved.custom)){
+      opts.custom=saved.custom
+      opts.name=String(saved.name||'自定义角色').slice(0,40)
+    }
+  }catch{} // Broken assistant preferences must not block the main window.
+  const inbox=new Inbox()
+  const syncTimes=new Map()
+  const began=Date.now()
+  let pet,pack,cleanupWatch,timer,locked=false,drag,ready=false,notice='',last='',ignored
+  function load(){
+    try{
+      if(/^[a-f0-9]{64}$/.test(opts.custom)){
+        const item=loadPack(path.join(folder,opts.custom,'manifest.json'))
+        if(item.hash!==opts.custom)throw Error()
+        return item
+      }
+    }catch{notice='导入的角色文件不可用，已切换回砚青';delete opts.custom}
+    return loadPack(builtin)
+  }
+  function state(){
+    return {...opts,name:pack?.name||opts.name||'砚青',notice,items:opts.enabled?inbox.view(opts):[]}
+  }
+  function render(force=false){
+    if(!ready||!pet||pet.isDestroyed())return
+    const s=state()
+    const value=JSON.stringify(s)
+    if(force||value!==last){
+      last=value
+      pet.webContents.send('pet-state',s)
+      notify()
+    }
+  }
+  function post(...args){if(opts.enabled && inbox.post(...args))render()}
+  function session(){
+    if(opts.enabled && canReadSessions()){
+      if(!cleanupWatch)try{
+        cleanupWatch=watchCodex(hooks,(id,data)=>{if(inbox.codex(id,data))render()})
+      }catch{notice='无法读取会话状态'}
+    }else{
+      cleanupWatch?.();cleanupWatch=null
+      inbox.remove(x=>x.target.session)
+      render()
+    }
+  }
+  function position(point){
+    if(!pet)return
+    const d=point?screen.getDisplayNearestPoint(point):screen.getPrimaryDisplay()
+    const {x,y,width,height}=d.workArea
+    const w=Math.min(width,344),h=Math.min(height,432)
+    const size=opts.size
+    const cx=clamp(point?.x??x+width-size,x+size/2+4,x+width-size/2-4)
+    const cy=clamp(point?.y??y+height-size,y+size*.55+4,y+height-size*.55-4)
+    const left=Math.round(clamp(cx-w/2,x,x+width-w))
+    const top=Math.round(clamp(cy-h/2,y,y+height-h))
+    pet.setBounds({x:left,y:top,width:w,height:h})
+    opts.pos={x:Math.round(cx),y:Math.round(cy)}
+    pet.webContents.send('pet-place',{x:cx-left,y:cy-top,direction:drag?.direction})
+  }
+  function relocate(){position(opts.pos)}
+  function hide(){locked=true;pet?.hide()}
+  function reveal(){locked=false;if(!smoke&&ready)pet?.showInactive()}
+  function pass(value){
+    if(!pet||ignored===value)return
+    ignored=value
+    pet.setIgnoreMouseEvents(value,value?{forward:true}:undefined)
+  }
+  function destroy(){
+    ready=false
+    clearInterval(timer)
+    cleanupWatch?.();cleanupWatch=null
+    for(const type of ['display-removed','display-metrics-changed'])screen.off(type,relocate)
+    powerMonitor.off('lock-screen',hide);powerMonitor.off('unlock-screen',reveal)
+    const previous=pet
+    pet=drag=pack=ignored=null
+    previous?.destroy()
+  }
+  async function start(){
+    destroy()
+    if(!opts.enabled)return
+    pack=load()
+    opts.name=pack.name
+    const w=pet=new BrowserWindow({width:344,height:432,frame:false,transparent:true,
+      show:false,skipTaskbar:true,alwaysOnTop:true,focusable:false,resizable:false,hasShadow:false,
+      webPreferences:{sandbox:true,nodeIntegration:false,contextIsolation:true,
+        backgroundThrottling:!smoke,preload:path.join(__dirname,'pet-preload.cjs')}})
+    harden(w.webContents)
+    pass(true)
+    w.on('closed',()=>{if(pet===w){pet=null;destroy();opts.enabled=false;notify()}})
+    w.webContents.on('render-process-gone',()=>{if(pet===w){notice='助手窗口已退出，请重新开启';w.destroy()}})
+    await w.loadFile(path.join(__dirname,'../assets/companion/index.html'))
+    if(w!==pet)return
+    const {image,...meta}=pack
+    w.webContents.send('pet-pack',{...meta,url:'data:image/'+pack.format+';base64,'+image.toString('base64')})
+    for(const type of ['display-removed','display-metrics-changed'])screen.on(type,relocate)
+    powerMonitor.on('lock-screen',hide);powerMonitor.on('unlock-screen',reveal)
+    relocate()
+    session()
+    timer=setInterval(()=>{
+      if(opts.mutedUntil && opts.mutedUntil<=Date.now())opts.mutedUntil=0
+      if(!locked)render()
+    },1000)
+    ready=true
+    render(true)
+    if(!smoke&&!locked)w.showInactive()
+  }
+  async function init(){
+    try{await start()}catch{destroy();opts.enabled=false;notice='桌面助手启动失败，请检查角色包后重试'}
+  }
+  let changing=false
+  async function change(key,value){
+    if(changing)throw Error('正在切换角色，请稍候')
+    changing=true
+    try{await apply(key,value)}finally{changing=false}
+  }
+  async function apply(key,value){
+    if(key==='import'){
+      const result=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'角色清单 manifest.json 或 pet.json',extensions:['json']}]})
+      if(result.canceled)return
+      const file=result.filePaths[0]
+      const data=loadPack(file)
+      const dest=path.join(folder,data.hash)
+      fs.mkdirSync(dest,{recursive:true})
+      const meta=JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''))
+      const field=meta.spritesheetPath?'spritesheetPath':'atlas'
+      meta[field]='atlas.'+data.format
+      const target=path.join(dest,meta[field])
+      fs.writeFileSync(target+'.tmp',data.image)
+      fs.renameSync(target+'.tmp',target)
+      save(path.join(dest,'manifest.json'),meta)
+      opts.custom=data.hash;opts.name=data.name;notice=''
+    }else if(key==='reset'){
+      delete opts.custom;delete opts.name;notice=''
+    }else if(key==='home')delete opts.pos
+    else if(key==='size' && [80,112,144].includes(value))opts.size=value
+    else if(key==='mute')opts.mutedUntil=value?Date.now()+3600000:0
+    else if(key==='source')return shell.openExternal('https://github.com/hongmengchen/harness-pets')
+    else if(typeof value==='boolean' && typeof defaults[key]==='boolean')opts[key]=value
+    else throw Error('无效的助手设置')
+    if(['enabled','import','reset'].includes(key)){
+      if(key==='enabled')notice=''
+      await init()
+      if(!opts.enabled){inbox.items.clear();syncTimes.clear()}
+    }
+    if(['home','size'].includes(key))relocate()
+    save(prefs,opts)
+    render();notify()
+  }
+  async function action(key,id){
+    if(key==='settings')return open({page:'settings'})
+    if(key==='mute')return change('mute',opts.mutedUntil<=Date.now())
+    if(key==='disable')return change('enabled',false)
+    if(key==='clear')inbox.remove(x=>!['working','review','waiting'].includes(x.status))
+    const item=[...inbox.items.values()].find(x=>x.id===id)
+    if(item && key==='open'){await open(item.target);item.read=true}
+    if(item && key==='read')item.read=true
+    render(true)
+  }
+  function message(e,key,id){
+    if(!pet||e.sender!==pet.webContents||e.senderFrame!==e.sender.mainFrame)return
+    if(key==='pass'){if(!drag)pass(!!id);return}
+    if(key==='image-error'){
+      notice='角色图片解码失败，请恢复内置角色';opts.enabled=false;destroy();notify();return
+    }
+    if(key==='grab'&&!opts.fixed)drag={origin:screen.getCursorScreenPoint(),pos:opts.pos}
+    else if(key==='drag'&&drag){
+      const p=screen.getCursorScreenPoint()
+      const x=drag.pos.x+p.x-drag.origin.x
+      drag.direction=x<opts.pos.x?'running-left':'running-right'
+      position({x,y:drag.pos.y+p.y-drag.origin.y})
+    }else if(key==='drop'&&drag){
+      drag=null;relocate();save(prefs,opts)
+    }else action(key,id).catch(()=>{notice='请从主窗口检查目标工具是否已启用';render()})
+  }
+  ipcMain.on('pet-action',message)
+  function git(id,value){
+    if(!opts.enabled)return
+    for(const [project,job] of Object.entries(value.jobs||{})){
+      const key='sync:'+project
+      const stamp=job.syncResult?.time
+      if(job.syncing)post(key,'Git 同步','working',{page:id,project},{detail:path.basename(project)})
+      else if(stamp && syncTimes.get(project)!==stamp && Date.parse(stamp)>=began){
+        const msg=job.syncResult.message||''
+        const status=/失败/.test(msg)?'failed':/^(已是最新|同步成功)/.test(msg)?'success':'done'
+        post(key,'Git 同步',status,{page:id,project},{detail:path.basename(project)})
+      }
+      syncTimes.set(project,stamp)
+    }
+  }
+  return {state,init,change,post,session,action,git,
+    window:()=>pet,
+    event(id,label,data){if(opts.enabled&&inbox.plugin(id,label,data))render()},
+    tasks(id,items){
+      for(const t of items||[]){
+        if(t.ended && t.ended<began)continue
+        post('cleanup:'+t.id,'Git 清理',!t.ended?'working':t.failed?'failed':t.interrupted?'cancelled':'success',
+          {page:id,project:t.repo},{detail:path.basename(t.repo),progress:t.processed*100/t.total})
+      }
+    },
+    stopped(id){inbox.remove(x=>x.target.page===id);render()},
+    dispose(){destroy();ipcMain.off('pet-action',message)}
+  }
+}

@@ -1,0 +1,10 @@
+.pet-settings section{min-height:54px;flex-wrap:wrap;padding:12px 0}
+.pet-intro img{margin:0 7px 0 0}
+.pet-intro p{font-size:12px}
+.pet-switches{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.pet-switches label{justify-content:space-between}
+.pet-credit{border:none;color:var(--muted);font-size:12px}
+.pet-history{max-height:182px;overflow:auto;margin-top:8px}
+.pet-history button{width:100%;border:none;justify-content:start;text-align:left;min-height:36px}
+.pet-history span{flex:1;overflow:hidden;text-overflow:ellipsis}
+.pet-history strong{color:var(--ok)}

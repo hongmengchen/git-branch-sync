@@ -7,11 +7,63 @@ exports.seed=legacy=>{
   fs.mkdirSync(path.dirname(legacy),{recursive:true})
   fs.writeFileSync(legacy,JSON.stringify({repos:[],updates:{autoDownload:false,autoInstall:true}}))
 }
-exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,updateOnePlugin})=>{
+exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,updateOnePlugin,pet})=>{
   const state=()=>host('state')
   if(desk){
     assert.equal((await state()).settings.updates.autoDownload,false)
     assert.ok(catalog.filter(x=>x.builtin).every(x=>installed[x.id]?.enabled))
+    if(pet){
+      assert.equal(pet.state().enabled,false)
+      await host('select','settings')
+      await host('pet','enabled',true)
+      const overlay=pet.window()
+      assert.ok(overlay,pet.state().notice)
+      const js=script=>overlay.webContents.executeJavaScript(script)
+      assert.equal(await js('typeof require'),'undefined')
+      await host('pet','size',80)
+      pet.tasks('git-branch-manager',[{id:'fixture',repo:'private-folder',processed:2,total:4}])
+      const id='20000000-4444-4444-aaaa-111111111111'
+      const folder=path.join(process.env.LOCALAPPDATA,'hmck','harness-sessions','codex-events')
+      fs.mkdirSync(folder,{recursive:true})
+      fs.writeFileSync(path.join(folder,id+'.json'),JSON.stringify({live:'waiting',at:Date.now()}))
+      for(let i=0;i<60&&!(await js("document.getElementById('summary').innerText.includes('Codex') && image.naturalWidth===1536"));i++)await delay(80)
+      assert.equal(await js("document.getElementById('summary').textContent"),'Codex · 等待确认')
+      assert.equal(await js("document.querySelector('canvas').style.width"),'80px')
+      assert.equal(await js("document.querySelector('#list').textContent.includes('50%')"),true)
+      assert.equal(await js("document.querySelector('#list').textContent.includes('private-folder')"),false)
+      assert.equal(await js("image.naturalWidth"),1536)
+      assert.equal(await js("ctx.getImageData(0,0,192,208).data.some((n,i)=>i%4===3 && n>128)"),true)
+      assert.equal(await js("hit(pos.x-39,pos.y-42)"),false)
+      assert.equal(await js("hit(pos.x,pos.y)"),true)
+      assert.equal(await js("document.getElementById('bubble').hidden"),false)
+      assert.equal(await win.webContents.executeJavaScript("!!document.querySelector('.pet-intro input:checked')"),true)
+      if(process.env.HD_PET_PREVIEW){
+        async function capture(w,name){
+          await w.webContents.executeJavaScript("document.getAnimations().forEach(a=>{if(a.effect.getTiming().iterations!==Infinity)a.finish()})")
+          w.webContents.invalidate()
+          await w.webContents.capturePage(undefined,{stayHidden:true})
+          await delay(350)
+          const png=await w.webContents.capturePage(undefined,{stayHidden:true})
+          fs.writeFileSync(path.join(process.env.HD_PET_PREVIEW,name+'.png'),png.resize({width:w.getBounds().width}).toPNG())
+        }
+        await capture(overlay,'bubble')
+        await js('toggle()')
+        await capture(overlay,'inbox')
+        await capture(win,'settings')
+        await js('toggle()')
+      }
+      const sessionWC=live.get('harness-sessions').view.webContents
+      await sessionWC.executeJavaScript("window.desk.on('project',ctx=>{window.selectedFromPet=ctx.id});void 0")
+      await js("document.getElementById('summary').click()")
+      for(let i=0;i<60&&(await state()).active!=='harness-sessions';i++)await delay(60)
+      assert.equal((await state()).active,'harness-sessions')
+      for(let i=0;i<40&&!(await sessionWC.executeJavaScript('window.selectedFromPet'));i++)await delay(50)
+      assert.equal(await sessionWC.executeJavaScript('window.selectedFromPet'),id)
+      await host('pet','enabled',false)
+      assert.ok(overlay.isDestroyed())
+      assert.equal(pet.state().items.length,0)
+      console.log('Pet: hidden overlay, sprite, hook, privacy, progress, navigation and disposal passed')
+    }
   }
   for(const {id} of catalog.filter(x=>installed[x.id]?.enabled)){
     await host('select',id)

@@ -1,0 +1,77 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const os=require('node:os')
+const path=require('node:path')
+const {loadPack}=require('./pet-pack.cjs')
+const {Inbox,watchCodex}=require('./pet-events.cjs')
+const id='12345678-1234-1234-1234-123456789abc'
+const opts={private:true,waiting:true,failed:true,completed:true,mutedUntil:0}
+function temp(t){
+  const p=fs.mkdtempSync(path.join(os.tmpdir(),'hd-companion-'))
+  t.after(()=>fs.rmSync(p,{force:true,recursive:true}))
+  return p
+}
+test('shipped artwork, Codex v2 and invalid local manifests',t=>{
+  const p=temp(t)
+  const base=path.join(__dirname,'../assets/pet')
+  const file=path.join(p,'pet.json')
+  const pack=loadPack(path.join(base,'manifest.json'))
+  assert.equal(pack.states.reduce((n,s)=>n+s.durationsMs.length,0),57)
+  assert.equal(pack.hash,'4bd92f8e6d37b943aafab89f949782e55ef35990c0e8a5c4962263dd63ae31f4')
+  fs.writeFileSync(path.join(p,'atlas.png'),pack.image)
+  const write=data=>fs.writeFileSync(file,JSON.stringify(data))
+  const m={spriteVersionNumber:2,spritesheetPath:'atlas.png',displayName:'fixture'}
+  write(m)
+  assert.equal(loadPack(file).name,'fixture')
+  for(const spritesheetPath of ['../atlas.png','https://example.org/pet.png','file:///tmp/a.png','C:\\x.png','a.svg']){
+    write({...m,spritesheetPath})
+    assert.throws(()=>loadPack(file))
+  }
+  write({...m,spriteVersionNumber:1})
+  assert.throws(()=>loadPack(file))
+  write({...require('../assets/pet/manifest.json'),atlas:'atlas.png',sha256:'wrong'})
+  assert.throws(()=>loadPack(file))
+})
+test('waiting outranks failure, hidden details, stable keys, mute and bubble expiry',()=>{
+  const box=new Inbox()
+  box.plugin('test','Agent',{taskId:'k',status:'failed',title:'private path',target:{page:'settings'}})
+  box.codex(id,{at:9,live:'waiting'},10)
+  const items=box.view(opts,10)
+  assert.equal(items[0].source,'Codex')
+  assert.equal(items[1].detail,'')
+  assert.equal(box.items.get('tool:test:k').target.page,'test')
+  assert(!JSON.stringify(items).includes('private path'))
+  assert(!box.view({...opts,mutedUntil:100},10).some(x=>x.bubble))
+  box.codex(id,{at:12,live:'done'},12)
+  box.codex(id,{at:11,live:'waiting'},12)
+  assert.equal(box.items.size,2)
+  assert.equal(box.view(opts)[1].status,'done')
+  assert.equal(box.view(opts)[1].id,items[0].id)
+  assert.equal(box.view(opts,Date.now()+9000)[1].bubble,false)
+  box.codex(id,{at:15,live:'working'},16)
+  assert.equal(box.view(opts,16+900000).length,1)
+  box.codex('bad-id',{at:16,live:'waiting'},16)
+  assert.equal(box.items.size,1)
+})
+test('observe atomic hook writes, ignore historic completion and stop cleanly',async t=>{
+  const dir=temp(t),file=path.join(dir,id+'.json')
+  const write=live=>{
+    fs.writeFileSync(file+'.tmp',JSON.stringify({live,at:Date.now()-100}))
+    fs.renameSync(file+'.tmp',file)
+  }
+  write('done')
+  const events=[]
+  const stop=watchCodex(dir,(key,data)=>events.push([key,data.live]))
+  t.after(stop)
+  const wait=ms=>new Promise(r=>setTimeout(r,ms))
+  await wait(120)
+  assert.deepEqual(events,[])
+  write('waiting')
+  for(let i=0;i<35&&!events.length;i++)await wait(50)
+  assert.deepEqual(events,[[id,'waiting']])
+  stop()
+  write('stopped')
+  await wait(180)
+  assert.equal(events.length,1)
+})

@@ -45,7 +45,11 @@ let update='idle',updateText='',catalog=[],builtins=[]
 const live=new Map(),errors=new Map()
 const participants={session:'harness-sessions',git:'git-branch-manager'}
 function participant(id){return Object.keys(participants).find(role=>participants[role]===id)}
-const linked=require('./linked.cjs').createLinked({notify,call:async(role,method,...args)=>{
+const linked=require('./linked.cjs').createLinked({notify(){
+  const status={scan:'review',protected:'waiting',ready:'waiting',error:'failed',running:'working',done:'success'}[linked.state?.phase]
+  if(status)pet?.post('linked','关联清理',status,{page:'linked'})
+  notify()
+},call:async(role,method,...args)=>{
   const id=participants[role],tool=live.get(id)
   if(!desk || !installed[id]?.enabled || installed[id].web || tool?.manifest.contributes?.linkedCleanup!==1 || !tool.service)
     throw Error('请在插件中心更新并启用会话 1.8+ 和分支 1.4+')
@@ -56,7 +60,7 @@ const entries=require('./entries.cjs')
 const {locals}=require('./local.cjs')
 const {Terminals}=require('./terminals.cjs')
 const terminals=new Terminals(msg=>{if(win&&!win.isDestroyed())win.webContents.send('terminal',msg)})
-let control
+let control,pet
 function launchers(){
   if(!desk)return []
   const result=[]
@@ -132,7 +136,7 @@ function iconFor(id,current){
   return artwork.get(key)
 }
 function snapshot(){
-  return {desk,linked:linked.state,project:settings.project,launchers:launchers(),name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,
+  return {desk,pet:pet?.state(),linked:linked.state,project:settings.project,launchers:launchers(),name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,
     appTransfer,availableVersion,appChecked,pluginJob,checkingCatalog,catalogError,catalogChecked,
     running:jobs().filter(x=>x.running).length,
     tools:catalog.map(item=>{
@@ -169,10 +173,13 @@ function trayMenu(){
       if(session)wc.send('tool:project',{...session,fromTray:true})
     } catch(error) { dialog.showErrorBox(pkg.productName,error.message) }
   }
-  return Menu.buildFromTemplate(require('./tray-panel.cjs').panel({
+  const rows=require('./tray-panel.cjs').panel({
     product:pkg.productName,desk,show,open,tools,repos,
     running:[...jobs.values()].filter(job=>job.running).length,quit:()=>app.quit()
-  }))
+  })
+  if(pet)rows.splice(rows.length-3,0,{label:'桌面宠物',type:'checkbox',checked:pet.state().enabled,
+    click:()=>host('pet','enabled',!pet.state().enabled).catch(()=>show())})
+  return Menu.buildFromTemplate(rows)
 }
 function refreshTray(){
   if(!tray)return
@@ -208,6 +215,7 @@ async function stop(id){
   const tool=live.get(id)
   if(!tool)return
   live.delete(id)
+  pet?.stopped(id)
   await tool.lifetime.dispose()
   if(id===scheduledId){gitState={};refreshTray()}
 }
@@ -243,8 +251,15 @@ async function start(id,item=installed[id]){
   lifetime.own(()=>wc.off('render-process-gone',crash))
   function event(name,value){
     if(live.get(id)!==tool)return
-    if(id===participants.git && name==='cleanup-progress')linked.progress(value.items)
-    if(id===scheduledId && name==='state'){gitState=value;refreshTray();notify()}
+    if(name==='assistant' && !item.web && manifest.contributes?.events?.includes('assistant')){
+      pet?.event(id,manifest.name,value)
+      return
+    }
+    if(id===participants.git && name==='cleanup-progress'){
+      linked.progress(value.items)
+      if(!linked.state?.busy)pet?.tasks(id,value.items)
+    }
+    if(id===scheduledId && name==='state'){gitState=value;pet?.git(id,value);refreshTray();notify()}
     if(name==='session-tray' && manifest.contributes?.provides==='session'){
       tool.preview=value
       refreshTray()
@@ -289,6 +304,7 @@ async function select(id){
 }
 function persist(){
   if(desk)save(inventory,{installed,catalog})
+  pet?.session()
 }
 async function grant(entry){
   if(smoke)return false
@@ -406,6 +422,8 @@ async function manage(action,id,automatic=false){
 
 function pluginStatus(id,phase,text,transfer=null){
   pluginProgress.set(id,{phase,text,transfer,at:Date.now()})
+  const status={error:'failed',done:'success',waiting:'done',verifying:'review'}[phase]||'working'
+  pet?.post('plugin:'+id,'插件更新',status,{page:'plugins'},{detail:id,progress:transfer?.percent})
   notify()
 }
 async function refreshCatalog(includeCommunity){
@@ -463,6 +481,8 @@ async function updateOnePlugin(rows=official){
 }
 function setUpdate(state,text,progress=null){
   update=state;updateText=text;appTransfer=progress
+  const status={ready:'waiting',error:'failed',available:'waiting',downloading:'working',applying:'working'}[state]
+  if(status)pet?.post('desk','应用更新',status,{page:'settings'},{progress:progress?.percent})
   if(state==='checking')availableVersion=''
   if(['latest','available','ready'].includes(state))appChecked=Date.now()
   notify()
@@ -524,6 +544,14 @@ function initUpdates(){
 }
 async function host(action,id,value){
   if(action==='state')return snapshot()
+  if(pet && !quitting && !installing){
+    if(action==='pet-action')return pet.action(id,value)
+    if(action==='pet'){
+      await pet.change(id,value)
+      refreshTray()
+      return
+    }
+  }
   if(desk && action==='linked-run' && active==='linked')return linked.execute(value)
   if(action==='copy'&&typeof value==='string'&&value.length<=1e6)return clipboard.writeText(value)
   if(action==='paste')return clipboard.readText().slice(0,1e6)
@@ -635,6 +663,20 @@ async function init(){
     if(tray)win.hide()
     else app.quit()
   })
+  if(desk){
+    pet=require('./pet.cjs').createPet({root:config,cache,read,save,notify,win,smoke,harden,
+      canReadSessions:()=>installed[participants.session]?.enabled&&!installed[participants.session].web,
+      open:async({page,session,project})=>{
+        if(quitting||installing)return
+        if(!smoke)show()
+        if(!pinned.has(page)&&!installed[page]?.enabled)return select('plugins')
+        await select(page)
+        if(session)contextFor(page,{agent:'codex',id:session,fromTray:true})
+        if(project)contextFor(page,{project})
+      }
+    })
+    await pet.init()
+  }
   if(!smoke && (desk||pkg.name===scheduledId)){
     tray=new Tray(path.join(__dirname,'../assets/icon.ico'))
     tray.on('click',show)
@@ -662,7 +704,7 @@ async function init(){
     const labels=trayMenu().items.map(item=>item.label)
     if(!labels.includes('设置') || !labels.includes('退出 '+pkg.productName))throw Error('托盘菜单不完整')
     if(builtins.some(x=>x.contributes?.provides==='session' && x.methods?.includes('list-view')) && !labels.includes('会话 · 最近更新'))throw Error('托盘缺少会话视图')
-    await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed,updateOnePlugin})
+    await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed,updateOnePlugin,pet})
     app.exit(0)
   }
 }
@@ -689,6 +731,7 @@ else {
       approved('退出 Harness Desk？','所有活动终端将关闭。').then(async ok=>{if(ok){quitting=true;await terminals.shutdown();app.quit()}})
       return
     }
+    pet?.dispose()
     control?.close()
     quitting=true
     for(const id of live.keys())stop(id).catch(()=>{})
