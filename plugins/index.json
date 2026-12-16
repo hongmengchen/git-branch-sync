@@ -2,9 +2,9 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "分支、同步和工作区变更",
-    "sha256": "593d7ac0ffe483385ce15dce1d512ad6bbb3ead328aaca9dbe3eb80c849d1de6",
+    "sha256": "4c4f42f25f5d11755acb8707a573c74ac4ba31fabae0d447244e18d7abdbc577",
     "builtin": true,
     "contributes": {
       "label": "分支",
@@ -19,15 +19,16 @@
         "help"
       ],
       "provides": "git",
-      "links": []
+      "links": [],
+      "linkedCleanup": 1
     }
   },
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "7fce24511e0a7834f11924d29a6f4b94dbd249e2848a5945cc26ca172b0a6f88",
+    "sha256": "65841137bd6620b1daa029591084cb99c1663e3d1415f5c75748d2c2c1a970af",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -37,7 +38,8 @@
         "mode",
         "list-view",
         "harness-change",
-        "codex-hooks"
+        "codex-hooks",
+        "session.check"
       ],
       "events": [
         "project"
@@ -50,7 +52,8 @@
       "links": [
         "resume",
         "git"
-      ]
+      ],
+      "linkedCleanup": 1
     }
   },
   {
