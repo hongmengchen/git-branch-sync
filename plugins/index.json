@@ -2,9 +2,9 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "1.4.2",
+    "version": "1.4.3",
     "description": "分支、同步和工作区变更",
-    "sha256": "599bc28078487269c965a07c2f20af8eb7cbfd478d9ff2716d27df90d05e06b5",
+    "sha256": "dddf8d064cc4eed33d3080dac01a61011425e1f4e0bb703e22f225e991a1e4c0",
     "builtin": true,
     "contributes": {
       "label": "分支",
@@ -22,14 +22,14 @@
       "links": [],
       "linkedCleanup": 1
     },
-    "notes": "## 修复\r\n\r\n单个远程不可达时保留其余扫描结果，可按远程查看原因、上次结果和单独重试。\r\n\r\n## 改进\r\n\r\n独立版在更新前展示变更内容。过期记录只读，必要的远程复核未完成时阻止删除。\r\n\r\n## 兼容性\r\n\r\n无需迁移仓库配置。"
+    "notes": "## 改进\r\n\r\n终端刷新仓库和分支时保留已有内容，底部显示读取进度。刷新后尽量保留选中项和阅读位置。\r\n\r\n## 修复\r\n\r\n修复刷新时全屏闪烁的问题。读取失败时继续显示上次结果和错误提示，可按 r 重试。\r\n\r\n## 兼容性\r\n\r\n桌面界面、CLI 参数和已有配置保持兼容。"
   },
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.8.2",
+    "version": "1.8.3",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "a250c325a764c705a5233e1da7bd5764c70e3455177fcd894ba3e5e124d299b4",
+    "sha256": "4598ee2fd38abeab9671a6fe83e9eab96d74998fe4f8bbaca1f2168605ccbc82",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -57,14 +57,14 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 新增\r\n\r\n会话工具支持 Claude Code 状态 Hook。配合 Harness Desk 1.6.2 的桌面助手，可接收 Codex 和 Claude Code 的等待确认、本轮结束及失败提醒。\r\n\r\n## 改进\r\n\r\n点击砚青消息会定位到对应 Agent 的会话并刷新最新内容。Codex 还能通过本地轮次索引补充结束、失败与中断状态。\r\n\r\n## 兼容性\r\n\r\n需要本机 Node.js。在会话侧栏选择 Claude Code，点击「安装状态 Hook」，通过 /hooks 核对后开启新会话。Codex 需审核状态 Hook。提醒取决于 Agent 版本与可用事件。Hook 不记录会话正文，也不代为审批。"
+    "notes": "## 改进\r\n\r\n终端刷新项目和会话时保留已有内容，底部显示读取进度。刷新后尽量保留选中项和阅读位置。\r\n\r\n## 修复\r\n\r\n修复刷新时全屏闪烁的问题。读取失败时继续显示上次结果和错误提示，可按 r 重试。\r\n\r\n## 兼容性\r\n\r\n桌面界面、CLI 参数和已有配置保持兼容。"
   },
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "0.5.1",
+    "version": "0.5.2",
     "description": "本地技能使用趋势、关联会话和 SKILL.md 预览",
-    "sha256": "54222fce37ce4b17a22257feaf8cd0797fc3e7ef541b15ada55671a44bdad50c",
+    "sha256": "e5352a90da5567817c52d4d99ee64b8d3ddde2d1c8d977651244e8ccfd44f148",
     "builtin": true,
     "contributes": {
       "events": [
@@ -79,14 +79,14 @@
         "session"
       ]
     },
-    "notes": "## 修复\n\n统计 Codex 活动和归档目录中的压缩会话，覆盖自定义目录。\n\n## 改进\n\n流式读取，无需生成解压副本。损坏日志计入失败并在下次刷新重试。独立版可在更新前查看版本说明。\n\n## 兼容性\n\n首次重新扫描可能耗时更长，历史次数可能因补计而增加。"
+    "notes": "## 改进\n\n终端刷新技能排行和使用记录时保留已有内容，底部显示读取进度。刷新后尽量保留选中项和阅读位置。\n\n## 修复\n\n修复刷新时全屏闪烁的问题。读取失败时继续显示上次结果和错误提示，可按 r 重试。\n\n## 兼容性\n\n桌面界面、CLI 参数和已有配置保持兼容。"
   },
   {
     "id": "argo-token",
     "name": "Argo Token",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "description": "管理 Argo CD 服务器和只读凭据",
-    "sha256": "481868c76c3951b557a8fff5753ec0941d443c5dcd318a3e706ad1217f5b7034",
+    "sha256": "1867920f4a05c76722c2d2e08c64c8088827d9146ce875387053a7bf894e1266",
     "builtin": false,
     "nativeTui": true,
     "contributes": {
@@ -95,14 +95,15 @@
         "tui",
         "help"
       ]
-    }
+    },
+    "notes": "## 改进\n\n保存配置或验证连接时保留原来的表单。进度显示在底部，令牌输入继续以掩码显示。\n\n## 兼容性\n\n保留现有验证、保存和退出方式。"
   },
   {
     "id": "kube-token",
     "name": "Kube Token",
-    "version": "0.9.3",
+    "version": "0.9.4",
     "description": "管理本地 kubeconfig 凭据",
-    "sha256": "382a55c13338a788ea20e2bef53477a1fd473267d6c8efdb5ed00e9918fb40e9",
+    "sha256": "8a77f33e6b896ac1a3ebd6885983b903de0c35b89a538395cd0cd0e12541650c",
     "builtin": false,
     "nativeTui": true,
     "contributes": {
@@ -111,14 +112,15 @@
         "tui",
         "help"
       ]
-    }
+    },
+    "notes": "## 改进\n\n从 Vault 获取凭据或写入配置时，保留用户和配置文件列表，在底部显示当前步骤。等待 Vault 时可查看耗时并按 Esc 取消。\n\n## 兼容性\n\n不再在操作结束后持续刷新等待动画。认证和凭据写入流程保持不变。"
   },
   {
     "id": "npm-token",
     "name": "npm Token",
-    "version": "0.9.0",
+    "version": "0.9.1",
     "description": "私有依赖诊断、GitLab 凭据轮换与 npm 登录",
-    "sha256": "3bd85cbcb77d8d69d162e829be8b67646181d11bbcaa4c68d83c2eaa1b579348",
+    "sha256": "6d75a27e804711dbfbe5c07e3a84dabe270cb5aab8e37605f7a6847cfe3d0930",
     "builtin": false,
     "nativeTui": true,
     "contributes": {
@@ -128,10 +130,11 @@
         "help",
         "doctor"
       ],
+      "background": true,
       "events": [
         "assistant"
       ]
     },
-    "notes": "## 新增\n\n开发认证首页分开展示私有依赖凭据、glab 和 npm 官方登录。按 L 调用官方登录，按 D 查看当前项目的包路由及访问诊断。Agent 可运行 `npm-token doctor --project . --json`。\n\nHD 1.6 及以上支持砚青提醒。每次启动 HD 后打开一次插件，即可后台检查 GitLab 私有凭据的到期时间及访问异常，并接收自动换新失败提醒。HD 不执行自动轮换。\n\n## 改进\n\n区分 HTTP 401、403、项目不可访问和网络异常。可选的 npm 登录失效不会阻断私有源诊断或 GitLab 自动换新设置。\n\n## 兼容性\n\n保留原有 check、换新命令和用户配置。官方账号功能需要对应的 npm 或 glab。项目诊断只检查当前目录的直接依赖，最多请求 12 个已登记私有包的元数据，不下载依赖，不运行项目代码。"
+    "notes": "## 新增\n\n开发认证首页支持双栏。左侧选择凭据和账号，右侧查看关联配置行、项目、有效期和权限。窄终端上下排列，左右键滚动详情。\n\n## 修复\n\n修复 Windows 图形应用的 PATH 未包含 glab 时误报 CLI 不可用的问题。各主机单独显示登录状态，按 Enter 可通过官方 CLI 登录。刷新期间保留当前内容，私有凭据与官方账号分别更新。\n\n## 兼容性\n\n搭配 Harness Desk 1.6.3 可在启动时自动检查并通过砚青提醒。旧版 HD 仍需打开一次插件。不会自动登录或轮换凭据。"
   }
 ]
