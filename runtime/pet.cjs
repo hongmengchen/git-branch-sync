@@ -1,17 +1,17 @@
 const fs=require('node:fs')
 const path=require('node:path')
 const {BrowserWindow,screen,ipcMain,dialog,powerMonitor,shell}=require('electron')
-const {Inbox,watchCodex}=require('./pet-events.cjs')
+const {Inbox,watchSessions}=require('./pet-events.cjs')
 const {loadPack}=require('./pet-pack.cjs')
 const defaults={enabled:false,size:112,look:true,fixed:false,reduced:false,private:true,
   waiting:true,failed:true,completed:true,mutedUntil:0}
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
 
-exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,harden})=>{
+exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,signals,sessionTitle,harden})=>{
   const prefs=path.join(root,'assistant','settings.json')
   const builtin=path.join(__dirname,'../assets/pet/manifest.json')
   const folder=path.join(cache,'assistants')
-  const hooks=path.join(cache,'harness-sessions','codex-events')
+  const hooks=path.join(cache,'harness-sessions')
   const opts={...defaults}
   try {
     const saved=read(prefs,{})
@@ -38,7 +38,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,h
     return loadPack(builtin)
   }
   function state(){
-    return {...opts,name:pack?.name||opts.name||'砚青',notice,items:opts.enabled?inbox.view(opts):[]}
+    return {...opts,sessions:!!canReadSessions(),name:pack?.name||opts.name||'砚青',notice,items:opts.enabled?inbox.view(opts):[]}
   }
   function render(force=false){
     if(!ready||!pet||pet.isDestroyed())return
@@ -54,7 +54,11 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,h
   function session(){
     if(opts.enabled && canReadSessions()){
       if(!cleanupWatch)try{
-        cleanupWatch=watchCodex(hooks,(id,data)=>{if(inbox.codex(id,data))render()})
+        cleanupWatch=watchSessions(hooks,(agent,id,data)=>{
+          if(!canReadSessions())return
+          const detail=opts.private?undefined:sessionTitle(agent,id)
+          if(inbox.session(agent,id,data,Date.now(),detail))render()
+        },signals)
       }catch{notice='无法读取会话状态'}
     }else{
       cleanupWatch?.();cleanupWatch=null
@@ -167,6 +171,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,h
   }
   async function action(key,id){
     if(key==='settings')return open({page:'settings'})
+    if(key==='configure'&&['claude','codex'].includes(id))return open({page:'harness-sessions',agent:id})
     if(key==='mute')return change('mute',opts.mutedUntil<=Date.now())
     if(key==='disable')return change('enabled',false)
     if(key==='clear')inbox.remove(x=>!['working','review','waiting'].includes(x.status))
@@ -216,7 +221,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,h
           {page:id,project:t.repo},{detail:path.basename(t.repo),progress:t.processed*100/t.total})
       }
     },
-    stopped(id){inbox.remove(x=>x.target.page===id);render()},
+    stopped(id){if(id==='harness-sessions'){cleanupWatch?.();cleanupWatch=null}inbox.remove(x=>x.target.page===id);render()},
     dispose(){destroy();ipcMain.off('pet-action',message)}
   }
 }

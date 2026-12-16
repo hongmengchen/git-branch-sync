@@ -5,7 +5,7 @@ const image=new Image()
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 let state,pack,pos,pointer,grab,tip,action,frame=0,deadline=0,finished,pass,timeout
 const send=window.pet.send
-const mode={success:'jumping',working:'running',review:'review',failed:'failed',waiting:'waiting'}
+const mode={done:'jumping',success:'jumping',working:'running',review:'review',failed:'failed',waiting:'waiting'}
 const shown=()=>!$('card').hidden
 function hit(x,y){
   if(!pos||!state)return false
@@ -22,7 +22,7 @@ function passthrough(){
 function draw(){
   clearTimeout(timeout)
   if(!state||!pos||!image.naturalWidth)return
-  const main=state.items[0]
+  const main=tip||state.items[0]
   const stamp=main?.id+':'+main?.status+':'+main?.at
   let name=pos.direction||mode[main?.status]||(!main&&!finished?'waving':'idle')
   if(['jumping','failed','review','waving'].includes(name)&&finished===stamp)name='idle'
@@ -69,7 +69,8 @@ function render(){
   $('mute').textContent=state.mutedUntil>Date.now()?'恢复提醒':'暂停一小时'
   tip=state.items.find(x=>x.bubble)
   $('bubble').hidden=shown()||!tip||!!grab
-  $('summary').textContent=tip?[tip.source,tip.label].join(' · ')+(state.items.filter(x=>x.bubble).length>1?'  +'+(state.items.filter(x=>x.bubble).length-1):''):''
+  $('summary').textContent=tip?[tip.source,tip.label,tip.detail].filter(Boolean).join(' · ')+(state.items.filter(x=>x.bubble).length>1?'  +'+(state.items.filter(x=>x.bubble).length-1):''):''
+  $('summary').title=tip?'打开'+tip.source+' · '+tip.label:''
   const list=$('list'),scroll=list.scrollTop
   list.replaceChildren()
   if(!state.items.length){

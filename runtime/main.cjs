@@ -295,7 +295,7 @@ async function start(id,item=installed[id]){
       await tool.service.call('codex-hooks','ensure').catch(()=>{})
     await wc.loadFile(path.join(root,manifest.ui))
     for(let tries=0;tries<60;tries++){
-      if(await wc.executeJavaScript("!!window.desk && !!document.body.innerText.trim()")){if(settings.project)contextFor(id,{project:settings.project,initial:true});return}
+      if(await wc.executeJavaScript("!!window.desk && !!document.body.innerText.trim()")){if(settings.project)contextFor(id,{project:settings.project,initial:true});if(id===participants.session)pet?.session();return}
       await delay(100)
     }
     throw Error('页面未能启动')
@@ -707,12 +707,20 @@ async function init(){
   if(desk){
     pet=require('./pet.cjs').createPet({root:config,cache,read,save,notify,win,smoke,harden,
       canReadSessions:()=>installed[participants.session]?.enabled&&!installed[participants.session].web,
-      open:async({page,session,project})=>{
+      signals:since=>{
+        const tool=live.get(participants.session)
+        if(tool?.manifest.methods?.includes('session.signals'))return tool.service?.call('session.signals',since)
+      },
+      sessionTitle:(agent,id)=>live.get(participants.session)?.preview?.find(s=>s.agent===agent&&s.id===id)?.title?.slice(0,80),
+      open:async({page,session,agent,project})=>{
         if(quitting||installing)return
         if(!smoke)show()
         if(!pinned.has(page)&&!installed[page]?.enabled)return select('plugins')
         await select(page)
-        if(session)contextFor(page,{agent:'codex',id:session,fromTray:true})
+        if(agent){
+          if(!live.get(page)?.service)throw Error('会话插件尚未就绪')
+          contextFor(page,{agent,id:session,fromTray:true,fromPet:true})
+        }
         if(project)contextFor(page,{project})
       }
     })
