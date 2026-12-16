@@ -23,9 +23,23 @@ def build(src, dist):
     if not binary.startswith(b'MZ'):
         raise ValueError('Expected a Windows executable')
     meta = manifest['desk']
-    if not re.fullmatch(r'#[0-9a-f]{6}', meta['color']) or not re.fullmatch('[A-Z]', meta['letter']):
-        raise ValueError('Invalid icon')
-    icon = (assets / 'icon.svg').read_text(encoding='utf-8').replace('COLOR', meta['color']).replace('LETTER', meta['letter'])
+    if not re.fullmatch(r'#[0-9a-f]{6}', meta['color']):
+        raise ValueError('Invalid brand color')
+    if 'icon' in meta:
+        if meta['icon'] != 'docs/logo.svg':
+            raise ValueError('Unexpected icon path')
+        icon = (src / 'docs/logo.svg').read_text(encoding='utf-8')
+        # First-party symbols are a single filled path. Reject active content and references.
+        pattern = (r'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">'
+                   r'<title>[A-Za-z0-9 -]+</title>'
+                   r'<path fill="(#[a-f0-9]{6})" fill-rule="evenodd" d="[MmHhVvLlQqCcSsTtAaZz0-9., -]+"/></svg>')
+        match = re.fullmatch(pattern, icon.strip())
+        if not match or match[1] != meta['color']:
+            raise ValueError('Expected single-path brand icon with manifest color')
+    else:
+        if not re.fullmatch('[A-Z]', meta['letter']):
+            raise ValueError('Invalid icon')
+        icon = (assets / 'icon.svg').read_text(encoding='utf-8').replace('COLOR', meta['color']).replace('LETTER', meta['letter'])
     bundle = {key: manifest[key] for key in ('id', 'version', 'name', 'description', 'repository')}
     bundle.update(protocol=1, engines={'harnessDesk': '^1.2.1'}, platforms=['win32-x64'],
                   ui='index.html', icon='icon.svg', backend='backend.cjs',

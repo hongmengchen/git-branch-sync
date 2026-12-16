@@ -95,3 +95,7 @@ hd remove local-git-view --yes
 这是受信任的第一方适配器。界面只能调用 `verify` 校验本地程序。用户选择「在终端打开」时，启动器再次校验并通过继承的终端启动固定程序，不解释 shell 命令。命令行只提供交互入口、帮助和版本查询。新增官方工具要人工审核代码及权限，再把第一版登记在 `plugins/index.json`，设置 `builtin: false` 和 `nativeTui: true`。后续索引任务同时核对 ZIP、内嵌程序和独立 Windows 发布文件的 SHA256。
 
 在隔离 Windows 运行器使用 Verify public terminal plugins 验证公开包的安装、ConPTY、锁定、退出和卸载。开发时可在临时用户配置中使用 `node scripts/verify-terminal-package.cjs --local-build <已审查的 ZIP>` 测试自己构建的未登记包。只运行可信来源。
+
+### 终端工具标识
+
+官方工具在 `plugin.json` 的 `desk` 中指定 `"icon": "docs/logo.svg"` 和小写十六进制 `color`。打包器检查固定路径、256 × 256 画布、纯文本标题和单条实色路径，要求颜色与清单一致。GitHub README、HD 侧栏和插件页共用这份图稿。三行与六行像素稿随 Go 程序编译。旧版清单仍可使用 `letter`。

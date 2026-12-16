@@ -25,7 +25,14 @@ async function test(){
           const guide=webContents.getAllWebContents().find(w=>w.getURL().includes('/'+id+'/'))
           return guide?.executeJavaScript("document.getElementById('status')?.textContent || ''")
         },id)
-        if(status?.includes('程序校验通过'))return
+        if(status?.includes('程序校验通过')){
+          const visible=await app.evaluate(async ({webContents},id)=>{
+            const guide=webContents.getAllWebContents().find(w=>w.getURL().includes('/'+id+'/'))
+            return guide.executeJavaScript("document.querySelector('header img')?.naturalWidth > 0")
+          },id)
+          assert.ok(visible,id+' header icon')
+          return
+        }
         if(status?.includes('无法验证'))throw Error(id+' '+status)
         await delay(150)
       }
@@ -55,6 +62,9 @@ async function test(){
       assert.equal(current.current,version)
       assert.equal(current.error,undefined)
       assert.ok(current.enabled)
+      assert.match(current.art,/^data:image\/svg\+xml;base64,/)
+      const icon=Buffer.from(current.art.split(',')[1],'base64').toString()
+      assert.ok(icon.includes('<title>'+name+'</title>') && !icon.includes('<text'),id+' navigation icon')
       await verifiedGuide(id)
       await win.getByRole('button',{name:'在终端打开',exact:true}).click()
       const pane=win.locator('.terminal-pane:not([hidden])')
