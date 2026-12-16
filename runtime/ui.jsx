@@ -4,6 +4,7 @@ import {Ellipsis,Blocks,Settings2,Package,RefreshCw,Monitor,Sun,Moon,Check} from
 import logo from '../assets/icon.svg'
 import './ui.css'
 import Linked from './linked.jsx'
+import {AppUpdates,Progress,UpdateDock,time} from './updates.jsx'
 import Console from './console.jsx'
 import {TerminalSquare,FolderOpen} from 'lucide-react'
 
@@ -31,19 +32,21 @@ function App(){
   document.title=s.name
   const {desk,active,tools,settings,working}=s
   const enabled=tools.filter(t=>t.enabled)
+  const newer=tools.filter(t=>t.current&&t.newer&&!t.locked).length
+  const pluginBusy=!!working||!!s.pluginJob||s.checkingCatalog
   const current=tools.find(t=>t.id===active)
   const center=['discover','plugins'].includes(active)
   async function run(action,id,value){
     setMenu(null)
     fail('')
     try{await window.host.invoke(action,id,value)}
-    catch(e){fail(e.message.split('Error: ').pop())}
+    catch(e){if(action!=='install')fail(e.message.split('Error: ').pop())}
   }
   function nav(id,title){
     const tool=tools.find(t=>t.id===id)
     const on=active===id || (id==='plugins'&&center)
     return <button key={id} disabled={!!working} aria-pressed={on} title={title||titles[id]} onClick={()=>run('select',id)}>
-      <Icon id={id} tool={tool}/><span>{titles[id]||tool?.contributes?.label||title}</span>{id==='settings'&&s.update==='ready'&&<i/>}</button>
+      <Icon id={id} tool={tool}/><span>{titles[id]||tool?.contributes?.label||title}</span>{((id==='settings'&&['ready','available'].includes(s.update))||(id==='plugins'&&newer>0))&&<i/>}</button>
   }
   return <div className={desk?'desk':'solo'}>
     {desk?<nav><img className="product" src={logo} title={s.name} alt={s.name}/><hr/>{enabled.map(t=>nav(t.id,t.name))}{nav("terminal")}<div className="space"/>{nav('plugins')}{nav('settings')}</nav>:
@@ -57,22 +60,24 @@ function App(){
       </div>}
       {active==='linked'&&s.linked&&<Linked key={s.linked.reviewId||'scan'} task={s.linked} run={run} back={settings.lastTool}/>}
       {desk&&<Console s={s} run={run}/>}
-      {center&&<article>
-        <div className="row"><h1>插件管理</h1><div className="space"/><button disabled={!!working} onClick={()=>run('discover')}><RefreshCw size={15}/>{working==='discover'?'正在获取目录…':'检查更新'}</button></div>
+      {center&&<article className="plugin-list">
+        <div className="row"><h1>插件管理</h1><div className="space"/><button className="update-action" disabled={pluginBusy} onClick={()=>run('discover')}><RefreshCw className={s.checkingCatalog?'turning':''} size={15}/>{s.checkingCatalog?'检查中':'检查更新'}</button></div>
+        <div className="catalog-summary"><span className="catalog-count">{newer?newer+' 个插件可更新':'已安装 '+tools.filter(t=>t.current).length+' 个插件'}</span>
+          {s.catalogError?<span role="alert">{s.catalogError}</span>:<span role="status">{s.checkingCatalog?'正在刷新目录…':s.catalogChecked?'上次检查 · '+time(s.catalogChecked):'启动时自动检查官方目录'}</span>}
+        </div>
         <div className="tabs">{['plugins','discover'].map((id,i)=><button key={id} aria-pressed={active===id} disabled={!!working} onClick={async()=>{await run('select',id);if(i)run('discover')}}>{i?'发现':'已安装'}</button>)}</div>
         {tools.filter(t=>active==='discover'||t.current).map(t=><section key={t.id}>
-          <b className="app-icon"><Icon id={t.id} tool={t}/></b><div className="text"><strong>{t.name}</strong> <code>v{t.current||t.version}</code>
-          <p>{t.description}</p>
+          <b className="app-icon"><Icon id={t.id} tool={t}/></b><div className="text"><strong>{t.name}</strong> <code className="version">v{t.current||t.version}{t.newer?' → v'+t.version:''}</code>
+          <div className="progress-slot">{t.progress?<Progress {...t.progress} label={t.name+' 更新进度'}/>:<p>{t.description}</p>}</div>
           {t.web&&<p>受限网页 · {t.source.kind==='git'?t.source.repo:t.source.package}</p>}
-          {t.web&&t.permissions?.includes('clipboard.write')&&<button className="grant" disabled={!!working} onClick={()=>run('permission',t.id)}>{t.grants?.length?'撤销剪贴板权限':'授权写入剪贴板'}</button>}{t.error&&<p role="alert">{t.error}</p>}</div>
-          <div className="space"/>
+          {t.web&&t.permissions?.includes('clipboard.write')&&<button className="grant" disabled={pluginBusy} onClick={()=>run('permission',t.id)}>{t.grants?.length?'撤销剪贴板权限':'授权写入剪贴板'}</button>}{t.error&&<p role="alert">{t.error}</p>}</div>
           {t.current&&<small>{t.locked?'版本已锁定 · ':''}{t.error?'启动异常':t.enabled?'已启用':'已停用'}</small>}
-          {(!t.current||t.newer&&!t.locked)&&<button disabled={!!working} className="primary" onClick={()=>run('install',t.id)}>{t.current?'更新至 '+t.version:'安装'}</button>}
+          {(!t.current||t.newer&&!t.locked)&&<button disabled={pluginBusy} className="primary update-action" onClick={()=>run('install',t.id)}>{s.pluginJob===t.id?'处理中':t.progress?.phase==='error'?'重试':t.current?'更新':'安装'}</button>}
           {t.current&&<>
-            <label><input type="checkbox" role="switch" checked={t.enabled} disabled={!!working} aria-label={'启用 '+t.name}
+            <label><input type="checkbox" role="switch" checked={t.enabled} disabled={pluginBusy} aria-label={'启用 '+t.name}
               onChange={()=>run(t.enabled?'disable':'enable',t.id)}/></label>
             <div className="options">
-              <button aria-label={t.name+' 更多操作'} aria-expanded={menu===t.id} onClick={()=>setMenu(menu===t.id?null:t.id)}><Ellipsis size={18}/></button>
+              <button disabled={pluginBusy} aria-label={t.name+' 更多操作'} aria-expanded={menu===t.id} onClick={()=>setMenu(menu===t.id?null:t.id)}><Ellipsis size={18}/></button>
               {menu===t.id&&<div className="popup">
                 <button disabled={!!working} onClick={()=>run('lock',t.id)}>{t.locked?'解除锁定':'锁定当前版本'}</button>
                 <button disabled={!!working} onClick={()=>confirm('卸载 '+t.name+'？保留工具配置和本地数据。')&&run('remove',t.id)}>卸载插件</button>
@@ -81,21 +86,19 @@ function App(){
           </>}
         </section>)}
         {active==='plugins'&&!tools.some(t=>t.current)&&<p>还没有安装插件，请前往「发现」添加工具。</p>}
-        <p>{working==='install'?'正在校验并加载插件…':'官方工具与已审核的网页插件'}</p>
+        <p>{settings.updates.autoPlugins?'官方插件将在托盘空闲时升级，已锁定和第三方插件除外。':'自动升级已关闭，可在设置中开启。'}</p>
       </article>}
       {active==='settings'&&<article>
         <h1>设置</h1><h2>个性化</h2>
         <section><strong>外观</strong><div className="space"/>
           {[[Monitor,'system','跟随系统'],[Sun,'light','浅色'],[Moon,'dark','深色']].map(([C,key,label])=>
             <button key={key} aria-pressed={settings.theme===key} onClick={()=>run('setting','theme',key)}><C size={16}/>{label}</button>)}</section>
-        <h2>应用更新</h2><section><div><strong>{s.name} <code>v{s.version}</code></strong><p>{s.updateText||'从 GitHub Releases 检查正式版本'}</p></div><div className="space"/>
-          <button className="primary" disabled={['checking','downloading'].includes(s.update)} onClick={()=>run('update')}>{({ready:'重启更新',available:'下载更新'})[s.update]||'检查更新'}</button></section>
-        {['autoDownload','onExit','autoInstall'].map((key,i)=><section key={key}><label><input type="checkbox" checked={settings.updates[key]??(key==='onExit')} onChange={e=>run('setting',key,e.target.checked)}/>{['发现新版本时自动下载','退出应用时安装已下载的更新','窗口隐藏且空闲 5 分钟后自动更新并重启'][i]}</label></section>)}
+        <AppUpdates s={s} run={run}/>
       </article>}
       {!center&&active!=='linked'&&active!=='terminal'&&active!=='settings'&&<div className="empty"><Icon id={active}/>{current?.error||'正在加载…'}{current?.error&&<button onClick={()=>run('select',active)}>重试</button>}</div>}
       {error&&<button style={{position:'fixed',top:3,right:10,zIndex:100}} role='alert' onClick={()=>fail('')}>{error} ×</button>}
     </main>
-    <footer>{s.linked&&<button className="linked-task" onClick={()=>run('select','linked')}>关联清理 · {s.linked.busy?'进行中':s.linked.phase==='error'?'待核对':s.linked.text}</button>}<Check size={13}/>{desk?enabled.length+' 个插件已启用':s.name+'  v'+s.version}<div className="space"/>{enabled.some(t=>t.contributes?.schedule)&&s.running+' 个定时任务运行中'}</footer>
+    <footer>{s.linked&&<button className="linked-task" onClick={()=>run('select','linked')}>关联清理 · {s.linked.busy?'进行中':s.linked.phase==='error'?'待核对':s.linked.text}</button>}<Check size={13}/>{desk?enabled.length+' 个插件已启用':s.name+'  v'+s.version}<div className="space"/><UpdateDock s={s} run={run}/>{enabled.some(t=>t.contributes?.schedule)&&s.running+' 个定时任务运行中'}</footer>
   </div>
 }
 createRoot(document.getElementById('root')).render(<App/>)

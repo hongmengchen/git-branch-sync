@@ -47,8 +47,8 @@ async function fromNpm(bytes,integrity){
   if(!contents)throw Error('npm 缺少 plugin.zip')
   return contents
 }
-async function download(row){
-  const bytes=await fetchBytes(urlFor(row),limit)
+async function download(row,progress){
+  const bytes=await fetchBytes(urlFor(row),limit,progress)
   return row.source.kind==='npm'?fromNpm(bytes,row.source.integrity):bytes
 }
 module.exports={select,discover,download,fromNpm,urlFor}

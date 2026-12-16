@@ -15,15 +15,21 @@ function validate(rows) {
   }
   return rows
 }
-async function fetchBytes(address,limit=150e6) {
+async function fetchBytes(address,limit=150e6,progress) {
   const result=await fetch(address,{signal:AbortSignal.timeout(120000)})
   if(!result.ok || !result.url.startsWith('https:')) throw Error('下载失败 HTTP '+result.status)
+  return readBytes(result,limit,progress)
+}
+async function readBytes(result,limit,progress){
+  const total=result.headers.get('content-encoding')?0:Number(result.headers.get('content-length'))||0
+  if(total>limit)throw Error('下载超出大小限制')
   const chunks=[]
   let size=0
   for await (const chunk of result.body){
     size+=chunk.length
     if(size>limit) throw Error('下载超出大小限制')
     chunks.push(chunk)
+    progress?.(size,total)
   }
   return Buffer.concat(chunks)
 }
@@ -33,8 +39,8 @@ async function discover(){
  const beta=validate(JSON.parse(await fetchBytes(url.replace('index.json','beta.json'),1e6)))
  return stable.map(row=>beta.find(b=>b.id===row.id&&semver.gt(b.version,row.version))||row)
 }
-function download({id,version}){
-  return fetchBytes(`https://github.com/${owner}/${id}/releases/download/v${version}/${id}-plugin.zip`)
+function download({id,version},progress){
+  return fetchBytes(`https://github.com/${owner}/${id}/releases/download/v${version}/${id}-plugin.zip`,150e6,progress)
 }
 function safe(name) {
   return typeof name==='string' && name.split('/').every(s=>s && !/[. ]$|[\\:\x00-\x1f]/.test(s) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s))
@@ -67,4 +73,4 @@ function unpack(bytes,item,root){
   }
   return readManifest(root,item.id,item.version,item.web)
 }
-module.exports={fetchBytes,validate,discover,download,unpack,readManifest}
+module.exports={readBytes,fetchBytes,validate,discover,download,unpack,readManifest}

@@ -7,7 +7,7 @@ exports.seed=legacy=>{
   fs.mkdirSync(path.dirname(legacy),{recursive:true})
   fs.writeFileSync(legacy,JSON.stringify({repos:[],updates:{autoDownload:false,autoInstall:true}}))
 }
-exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
+exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,updateOnePlugin})=>{
   const state=()=>host('state')
   if(desk){
     assert.equal((await state()).settings.updates.autoDownload,false)
@@ -160,10 +160,10 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
     const entry={id:'sample-tool',name:'Example',version:'1.0.0'}
     catalog.push(entry)
     const Zip=require('adm-zip')
-    function release(version,valid){
+    function release(version,valid,permissions=[]){
       entry.version=version
       const z=new Zip()
-      const m={...entry,engines:{harnessDesk:'^1'},methods:['version'],permissions:[],
+      const m={...entry,engines:{harnessDesk:'^1'},methods:['version'],permissions,
         backend:'index.cjs',ui:'index.html',icon:'icon.svg'}
       z.addFile('plugin.json',Buffer.from(JSON.stringify(m)))
       z.addFile('index.html',Buffer.from('<body>test</body>'))
@@ -178,12 +178,34 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed})=>{
     release('1.0.0',true)
     await host('install',entry.id)
     release('1.1.0',true)
-    await host('install',entry.id)
+    const power=require('electron').powerMonitor
+    const idle=power.getSystemIdleTime
+    try{
+      power.getSystemIdleTime=()=>301
+      await updateOnePlugin([entry])
+      assert.equal(installed[entry.id].version,'1.0.0')
+      await host('setting','autoPlugins',true)
+      power.getSystemIdleTime=()=>20
+      await updateOnePlugin([entry])
+      assert.equal(installed[entry.id].version,'1.0.0')
+      power.getSystemIdleTime=()=>301
+      await updateOnePlugin([entry])
+      assert.equal((await state()).tools.find(t=>t.id===entry.id).progress.phase,'done')
+      release('1.2.0',true,['copy'])
+      await updateOnePlugin([entry])
+      assert.match((await state()).tools.find(t=>t.id===entry.id).progress.text,/额外权限/)
+      assert.equal(installed[entry.id].version,'1.1.0')
+    }finally{
+      power.getSystemIdleTime=idle
+      await host('setting','autoPlugins',false)
+    }
     assert.equal(await live.get(entry.id).service.call('version'),'1.1.0')
     release('1.2.0',false)
     await assert.rejects(host('install',entry.id),/未切换版本/)
     assert.equal(await live.get(entry.id).service.call('version'),'1.1.0')
     assert.equal(installed[entry.id].version,'1.1.0')
+    assert.equal((await state()).tools.find(t=>t.id===entry.id).progress.phase,'error')
+    assert.equal((await state()).pluginJob,'')
     console.log('Plugin update and recovery passed')
     const example=catalog.find(x=>x.web)
     if(example){

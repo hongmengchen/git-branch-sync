@@ -1,0 +1,38 @@
+.app-updates .text,.plugin-list .text{flex:1;min-width:0}
+.app-updates section{gap:16px}
+.app-updates>small{display:block;margin:8px 0 0}
+.policy{width:100%;justify-content:space-between}
+.policy input,.plugin-list section>*:not(.text),.transfer svg{flex:none}
+.policy p,.plugin-list p{line-height:1.55;font-size:12px}
+.policy input:before{transition:transform .17s cubic-bezier(.22,1,.36,1)}
+.update-action{width:116px;min-height:34px;flex:none;user-select:none}
+.transfer{position:relative;min-height:27px;padding:4px 0 6px;overflow-wrap:anywhere}
+.transfer-line,.catalog-summary{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;line-height:18px;flex-wrap:wrap}
+.transfer-line small{margin:0 0 0 auto}
+.transfer-line strong{font-size:12px;color:var(--accent);min-width:33px;text-align:right}
+.transfer-line span{min-width:0;flex:1}
+.transfer.error .transfer-line,.update-dock.error{color:var(--warn)}
+.transfer.done .transfer-line,.transfer.ready .transfer-line,.transfer.latest .transfer-line,.update-dock.ready{color:var(--ok)}
+.transfer.downloading .transfer-line>svg,.transfer.available .transfer-line{color:var(--accent)}
+.track{position:absolute;bottom:0;width:100%;height:3px;overflow:hidden;border-radius:3px;background:var(--raised)}
+.track>div{height:100%;background:var(--accent);border-radius:inherit;transition:width .18s ease-out}
+.catalog-summary{margin-top:12px;min-height:23px;justify-content:space-between}
+.catalog-summary [role=alert]{flex:1}
+.catalog-count{display:inline-block;color:var(--accent);font-weight:600}
+.plugin-list .app-icon{margin-right:4px}
+.plugin-list .version{white-space:nowrap}
+.plugin-list .progress-slot{min-height:28px;display:grid;align-items:center}
+.plugin-list .progress-slot p{margin:0}
+.plugin-list .text>strong{user-select:text}
+footer .update-dock{font-size:12px;padding:1px 6px;margin-left:8px;height:22px;background:transparent;border:0;min-width:0;max-width:42%;color:var(--accent)}
+.update-dock span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.update-dock svg{flex:none}
+@media(prefers-reduced-motion:no-preference){
+  .turning{animation:update-rotate 1s linear infinite}
+  .transfer svg:not(.turning){animation:update-feedback .2s ease-out}
+  .track .indeterminate{animation:update-travel 1.5s ease-in-out infinite}
+  @keyframes update-rotate{to{transform:rotate(360deg)}}
+  @keyframes update-feedback{from{opacity:.35;transform:scale(.88)}}
+  @keyframes update-travel{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+}
+@media(prefers-reduced-motion:reduce){.track>div,.policy input:before{transition:none}.track .indeterminate{margin:auto;opacity:.6}}
