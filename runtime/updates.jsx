@@ -29,7 +29,7 @@ const policies=[
   ['autoDownload','自动下载应用更新','发现新版本时在后台下载，完成后可选择重启。'],
   ['onExit','退出时安装','仅在真正退出应用时安装，关闭窗口到托盘不会触发。'],
   ['autoInstall','空闲时自动重启更新','已下载完成、窗口隐藏且系统空闲 5 分钟后安装。有任务或终端时延后。'],
-  ['autoPlugins','自动升级官方插件','每 4 小时检查一次。托盘空闲 5 分钟后逐个更新，跳过停用、锁定及第三方插件。']
+  ['autoPlugins','自动升级官方插件','每 4 小时检查一次。发现新版本至少 5 分钟后，托盘空闲满 5 分钟才逐个更新，跳过停用、锁定及第三方插件。']
 ]
 export function ReleaseNotes({notes,open}){
   return <div style={{margin:'8px 0',lineHeight:1.6,overflowWrap:'anywhere'}}>

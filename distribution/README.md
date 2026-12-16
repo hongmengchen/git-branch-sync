@@ -2,6 +2,8 @@
 
 四个仓库各自维护版本。主分支 Actions 中选择 Release channels，一次输入不带 v 的版本、stable 或 beta 和发布模式。先在源码同步版本号，含 package.json、锁文件与 plugin.json；Skill Stats 还要同步 update.go、installer.nsi。版本不匹配会在发布前失败。
 
+发布前在对应仓库提交 `releases/v<版本>.md`，例如 `releases/v1.6.1.md`。用二级标题列出适用的「新增」「改进」「修复」，再写「兼容性」，说明升级影响与迁移步骤。全文限 6000 字符，避免内部路径、凭据和会话数据。共享工作流校验后原样生成 GitHub Release，官方插件目录同步对应版本的说明。补发 npm 不改已发布内容。
+
 | 选项 | 结果 |
 | --- | --- |
 | check-oidc | 在各仓的 release.yml 内用 npm 试跑验证短期身份，逐包报告结果。跳过构建，不写入任何发布渠道 |
