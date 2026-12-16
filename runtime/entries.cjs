@@ -5,7 +5,8 @@ const windows=process.platform==='win32'
 const builtins=[
  {id:'lazygit',name:'LazyGit',command:'lazygit'},
  {id:'codex',name:'Codex',command:'codex'},
- {id:'claude',name:'Claude Code',command:'claude'}
+ {id:'claude',name:'Claude Code',command:'claude'},
+ {id:'antigravity',name:'Antigravity CLI',command:'agy'}
 ]
 function executable(command,env=process.env){
  if(typeof command!=='string'||!/^[\w.-]+$/.test(command)&&!path.isAbsolute(command))throw Error('需要可执行文件名或绝对路径')
@@ -62,7 +63,7 @@ function localManifest(bytes){
  return result
 }
 function sessionArgs(agent,id){
- if(!['codex','claude'].includes(agent)||!/^[a-z0-9][a-z0-9_-]{0,127}$/i.test(id))throw Error('无效的会话')
+ if(!['codex','claude','antigravity'].includes(agent)||!/^[a-z0-9][a-z0-9_-]{0,127}$/i.test(id))throw Error('无效的会话')
  return agent==='codex'?['resume',id]:['--resume',id]
 }
 module.exports={builtins,external,nodeEntry,project,envFor,localManifest,sessionArgs,executable}

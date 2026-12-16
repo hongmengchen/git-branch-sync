@@ -55,6 +55,10 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  ['backend','branch-index','branch-url','branches','changes','cleanup','legacy-sync','scheduler','settings','sync','tray-status']
  for(const mod of modules)copy(base,'electron/'+mod+'.cjs')
  if(name==='harness-sessions'){
+ // Keep retries of pre-1.3 packages byte-identical.
+ if(fs.existsSync(path.join(base,'electron/codex-index.cjs'))){
+   for(const mod of ['codex-index','codex-hook','antigravity'])copy(base,'electron/'+mod+'.cjs')
+ }
  const dep='@anthropic-ai/claude-agent-sdk'
  pkg.dependencies={[dep]:read(path.join(src,'package-lock.json')).packages['node_modules/'+dep].version}
  const file=path.join(dir,'electron/harness-history.cjs')

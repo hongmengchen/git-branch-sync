@@ -46,6 +46,10 @@ foreach($p in Get-ChildItem $Packages -Directory){
     npm install --prefix $work --ignore-scripts --no-package-lock --loglevel error $file | Out-Null
     if($LASTEXITCODE){throw 'clean install'}
     $module=Join-Path $work "node_modules/$($m.name)"
+    if($p.Name -eq 'harness-sessions'){
+      node -e "require('@hongmengchen/harness-sessions/electron/harness-history.cjs').createHarnessHistory()"
+      if($LASTEXITCODE){throw 'Missing session history module in npm package'}
+    }
     if($p.Name -eq 'hd-sdk'){
       node -e "const x=require('@hongmengchen/hd-sdk');if(x.defineTerminal({id:'local-test',name:'Git',command:'git'}).protocol!==1)process.exit(1)"
     }else{

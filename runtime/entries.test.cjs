@@ -7,6 +7,8 @@ test('terminal boundaries exclude secrets and refuse invalid entry paths',()=>{
  assert.deepEqual(Object.keys(envFor({HOME:'test',GH_TOKEN:'hidden',NODE_OPTIONS:'bad',NPM_TOKEN:'bad'})).sort(),['COLORTERM','HOME','TERM'])
  assert.deepEqual(sessionArgs('codex','abc-123'),['resume','abc-123'])
  assert.throws(()=>sessionArgs('claude','--danger'))
+ assert.deepEqual(sessionArgs('antigravity','abc-123'),['--resume','abc-123'])
+ assert.throws(()=>sessionArgs('antigravity','--danger'))
  assert.throws(()=>nodeEntry('.', {entries:{cli:{runtime:'node',file:'../bad.cjs'}}},'cli'))
  const sample=require('../examples/terminal/plugin.json')
  assert.throws(()=>localManifest(Buffer.from(JSON.stringify({...sample,backend:'script.cjs'}))))
