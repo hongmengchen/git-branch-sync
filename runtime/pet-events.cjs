@@ -38,11 +38,20 @@ class Inbox {
         x.status==='failed'?opts.failed:['done','success'].includes(x.status)?opts.completed && now-x.changed<6500:false)
     }))
   }
-  codex(id,data,now=Date.now()){
+  codex(id,data,now=Date.now()){return this.session('codex',id,data,now)}
+  session(agent,id,data,now=Date.now(),detail){
+    if(!['claude','codex'].includes(agent)||typeof id!=='string')return
     if(!uuid.test(id)||!Number.isSafeInteger(data?.at)||data.at>now||now-data.at>=ttl)return
-    const status={working:'working',waiting:'waiting',done:'done',stopped:'cancelled'}[data.live]
-    return this.post('codex:'+id,'Codex',status,{page:'harness-sessions',session:id},
-      {at:data.at,turn:data.turnId,expires:['working','waiting'].includes(status)})
+    const status={working:'working',waiting:'waiting',done:'done',failed:'failed',stopped:'cancelled'}[data.live]
+    const key=agent+':'+id, old=this.items.get(key)
+    const turn=typeof data.turnId==='string'&&uuid.test(data.turnId)?data.turnId:null
+    const same=old&&turn&&old.turn===turn
+    // SQLite uses seconds. A terminal verdict outranks a late tool or Stop signal.
+    if(same&&(old.status==='failed'||old.status==='cancelled'||old.status==='done'&&status!=='failed'))return
+    const at=same&&data.indexed?Math.max(data.at,old.at):data.at
+    return this.post(key,agent==='claude'?'Claude Code':'Codex',status,
+      {page:'harness-sessions',agent,session:id},
+      {at,turn,detail:detail||old?.detail,expires:['working','waiting'].includes(status)})
   }
   plugin(id,label,data){
     if(typeof data?.taskId!=='string'||!/^[\w.-]{1,80}$/.test(data.taskId))return
@@ -94,4 +103,35 @@ function watchCodex(folder,onEvent){
     for(const timer of pending.values())clearTimeout(timer)
   }
 }
-module.exports={Inbox,watchCodex,priority}
+function watchSessions(folder,onEvent,signals,interval=2500){
+  const stops=[]
+  let closed=false,busy=false,since=Date.now()
+  const seen=new Map()
+  try{
+    for(const agent of ['codex','claude']){
+      stops.push(watchCodex(path.join(folder,agent+'-events'),(id,data)=>onEvent(agent,id,data)))
+    }
+  }catch(e){for(const stop of stops)stop();throw e}
+  async function poll(){
+    if(closed||busy||!signals)return
+    busy=true
+    const start=Date.now()
+    try{
+      const rows=await signals(since)
+      if(closed||!Array.isArray(rows))return
+      for(const row of rows){
+        if(!uuid.test(row?.id)||!uuid.test(row.turnId)||!['done','stopped','failed'].includes(row.live))continue
+        const key=row.id+':'+row.turnId
+        if(seen.get(key)===row.live)continue
+        seen.set(key,row.live)
+        if(seen.size>256)seen.delete(seen.keys().next().value)
+        onEvent('codex',row.id,{...row,indexed:true})
+      }
+      since=Math.max(since,start-15000)
+    }catch{} // Allow the session worker to restart without dropping the hook watchers.
+    finally{busy=false}
+  }
+  const timer=setInterval(poll,interval)
+  return ()=>{closed=true;clearInterval(timer);for(const stop of stops)stop()}
+}
+module.exports={Inbox,watchCodex,watchSessions,priority}

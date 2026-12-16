@@ -3,7 +3,24 @@ const fs=require('node:fs')
 const path=require('node:path')
 const {setTimeout:delay}=require('node:timers/promises')
 
+const sessionId='20000000-4444-4444-aaaa-111111111111'
 exports.seed=legacy=>{
+  // Optional integration with a local Codex CLI in the disposable smoke home.
+  if(process.env.HD_TEST_CODEX==='1'){
+    const timestamp=new Date().toISOString(), stamp=timestamp.slice(0,19).replaceAll(':','-')
+    const folder=path.join(process.env.CODEX_HOME,'sessions',...stamp.slice(0,10).split('-'))
+    fs.mkdirSync(folder,{recursive:true})
+    const rows=[
+      {type:'session_meta',payload:{id:sessionId,timestamp,cwd:folder,originator:'codex_exec',cli_version:'0.178.0',source:'cli',model_provider:'openai'}},
+      {type:'event_msg',payload:{type:'task_started',turn_id:sessionId,started_at:Math.floor(Date.now()/1000)}},
+      {type:'event_msg',payload:{type:'user_message',message:'fixture'}},
+      {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'fixture'}]}},
+      {type:'response_item',payload:{type:'message',role:'assistant',phase:'final_answer',content:[{type:'output_text',text:'Codex fixture response'}]}},
+      {type:'event_msg',payload:{type:'agent_message',message:'Codex fixture response',phase:'final_answer'}},
+      {type:'event_msg',payload:{type:'task_complete',turn_id:sessionId,last_agent_message:'Codex fixture response',completed_at:Math.floor(Date.now()/1000)}}
+    ]
+    fs.writeFileSync(path.join(folder,'rollout-'+stamp+'-'+sessionId+'.jsonl'),rows.map(row=>JSON.stringify({timestamp,...row})).join('\n')+'\n')
+  }
   fs.mkdirSync(path.dirname(legacy),{recursive:true})
   fs.writeFileSync(legacy,JSON.stringify({repos:[],updates:{autoDownload:false,autoInstall:true}}))
 }
@@ -22,7 +39,7 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,update
       assert.equal(await js('typeof require'),'undefined')
       await host('pet','size',80)
       pet.tasks('git-branch-manager',[{id:'fixture',repo:'private-folder',processed:2,total:4}])
-      const id='20000000-4444-4444-aaaa-111111111111'
+      const id=sessionId
       const folder=path.join(process.env.LOCALAPPDATA,'hmck','harness-sessions','codex-events')
       fs.mkdirSync(folder,{recursive:true})
       fs.writeFileSync(path.join(folder,id+'.json'),JSON.stringify({live:'waiting',at:Date.now()}))
@@ -53,12 +70,40 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,update
         await js('toggle()')
       }
       const sessionWC=live.get('harness-sessions').view.webContents
-      await sessionWC.executeJavaScript("window.desk.on('project',ctx=>{window.selectedFromPet=ctx.id});void 0")
+      await sessionWC.executeJavaScript("window.desk.on('project',ctx=>{window.selectedFromPet=ctx.id;window.petContext=ctx});void 0")
       await js("document.getElementById('summary').click()")
       for(let i=0;i<60&&(await state()).active!=='harness-sessions';i++)await delay(60)
       assert.equal((await state()).active,'harness-sessions')
       for(let i=0;i<40&&!(await sessionWC.executeJavaScript('window.selectedFromPet'));i++)await delay(50)
       assert.equal(await sessionWC.executeJavaScript('window.selectedFromPet'),id)
+      assert.equal(await sessionWC.executeJavaScript('window.petContext.agent'),'codex')
+      if(process.env.HD_TEST_CODEX==='1'){
+        const read=()=>sessionWC.executeJavaScript("document.querySelector('.session-reader-scroll')?.innerText.includes('Codex fixture response')")
+        for(let i=0;i<150&&!await read();i++)await delay(80)
+        assert.ok(await read(),'Codex session body not loaded')
+      }
+      const logs=path.join(process.env.CLAUDE_CONFIG_DIR,'projects','fixture')
+      fs.mkdirSync(logs,{recursive:true})
+      const common={sessionId:id,cwd:logs,timestamp:new Date().toISOString(),isSidechain:false}
+      const first=require('node:crypto').randomUUID()
+      fs.writeFileSync(path.join(logs,id+'.jsonl'),[
+        {...common,type:'user',uuid:first,parentUuid:null,message:{role:'user',content:'Fixture request'}},
+        {...common,type:'assistant',uuid:require('node:crypto').randomUUID(),parentUuid:first,
+          message:{role:'assistant',content:[{type:'text',text:'Fixture response'}],stop_reason:'end_turn'}}
+      ].map(x=>JSON.stringify(x)).join('\n')+'\n')
+      const claude=path.join(path.dirname(folder),'claude-events')
+      for(const [live,label] of [['waiting','等待确认'],['done','本轮结束'],['failed','执行失败']]){
+        fs.writeFileSync(path.join(claude,id+'.json'),JSON.stringify({live,at:Date.now()}))
+        const expected='Claude Code · '+label
+        for(let i=0;i<60&&await js("document.getElementById('summary').textContent")!==expected;i++)await delay(50)
+        assert.equal(await js("document.getElementById('summary').textContent"),expected)
+      }
+      await js("document.getElementById('summary').click()")
+      for(let i=0;i<60&&await sessionWC.executeJavaScript('window.petContext.agent')!=='claude';i++)await delay(50)
+      assert.deepEqual(await sessionWC.executeJavaScript('window.petContext'),{agent:'claude',id,fromTray:true,fromPet:true})
+      const opened=()=>sessionWC.executeJavaScript("document.querySelector('.session-reader-scroll')?.innerText.includes('Fixture response')")
+      for(let i=0;i<150&&!await opened();i++)await delay(80)
+      assert.equal(await opened(),true,'message must open the session body')
       await host('pet','enabled',false)
       assert.ok(overlay.isDestroyed())
       assert.equal(pet.state().items.length,0)

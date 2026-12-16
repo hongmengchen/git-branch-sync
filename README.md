@@ -87,7 +87,9 @@ hd run kube-token --tui
 
 在「设置 → 桌面助手」或托盘菜单中开启桌面宠物。默认关闭。点击砚青查看消息，拖动更换位置。点击气泡可回到对应会话、仓库、插件或更新页。授权与清理操作仍在原工具内确认。设置页也提供可用键盘访问的消息列表。
 
-- 会话提醒需要启用 Harness Sessions，并在 Codex 中信任其 Hooks。仅观察本机 Hook 的状态快照，15 分钟无新信号的活动状态会过期。停止一轮对话只标记「本轮结束」。
+- 启用 Harness Sessions 后，在「设置 → 桌面助手 → 会话提醒」选择 Agent。在 [Codex 的钩子页面](https://developers.openai.com/codex/hooks/) 审核状态 Hook。Claude Code 需先在会话侧栏点「安装状态 Hook」，再用 [`/hooks`](https://code.claude.com/docs/en/hooks) 核对，打开新会话生效。
+- 砚青会提示「等待确认」「本轮结束」和「执行失败」。点击气泡或消息，在会话插件中打开对应记录的最新内容。回复和审批请回到原 Agent。本轮结束只表示 Agent 停止输出，单次工具报错也可能由 Agent 自行修复。
+- 等待和工作状态 15 分钟未更新会过期。Codex 还会从本地轮次索引补充结束及失败状态。旧版 Agent 缺少相应事件或索引时，部分提醒可能不可用。Antigravity 暂无实时提醒。
 - Git 同步、清理、关联任务、插件安装以及宿主更新直接复用现有事件。最多保留 60 项，消息在关闭宠物或退出 HD 时清空。默认隐藏项目与任务细节，支持暂停气泡一小时。
 - 内置资源可离线使用。通过「导入角色」选择 [Harness Pets](https://github.com/hongmengchen/harness-pets) 的 `character/manifest.json`，或带同目录 PNG/WebP 图集的 Codex `pet.json`。图集尺寸为 1536 × 1872 或 1536 × 2288，后者需声明版本 2。自定义角色由用户自行核对使用许可。
 - 设置存放于 `~/.config/hmck/assistant/settings.json`，导入副本位于 `%LOCALAPPDATA%/hmck/assistants/<图集哈希>`。恢复内置形象会保留本机导入文件。
