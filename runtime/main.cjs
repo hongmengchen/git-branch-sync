@@ -136,7 +136,7 @@ function iconFor(id,current){
   return artwork.get(key)
 }
 function snapshot(){
-  return {desk,pet:pet?.state(),linked:linked.state,project:settings.project,launchers:launchers(),name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,
+  return {desk,pet:pet?.state(),linked:linked.state,project:settings.project,launchers:launchers(),name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,appNotes,
     appTransfer,availableVersion,appChecked,pluginJob,checkingCatalog,catalogError,catalogChecked,
     running:jobs().filter(x=>x.running).length,
     tools:catalog.map(item=>{
@@ -509,12 +509,29 @@ async function installUpdate(restart=true){
     throw error
   }finally{installing=false}
 }
+const appRepo='harness-desk'
+let appNotes=''
+async function getNotes(info){
+  const fallback=typeof info.releaseNotes==='string'?info.releaseNotes:''
+  appNotes=fallback.replace(/<\/(p|li|h\d)>/gi,'\n').replace(/<[^>]*>/g,'').trim().slice(0,6000)
+  try{
+    const tag='v'+info.version
+    const res=await fetch('https://api.github.com/repos/hongmengchen/'+appRepo+'/releases/tags/'+encodeURIComponent(tag),{signal:AbortSignal.timeout(8000)})
+    if(!res.ok)return
+    const release=await res.json()
+    if(release.tag_name===tag && info.version===availableVersion && release.body){
+      appNotes=release.body.trim().slice(0,6000)
+      notify()
+    }
+  }catch{} // Keep the updater's feed summary when the API is offline.
+}
 function initUpdates(){
   autoUpdater.autoDownload=settings.updates.autoDownload
   autoUpdater.autoInstallOnAppQuit=false
   autoUpdater.on('checking-for-update',()=>setUpdate('checking','正在检查更新…'))
   autoUpdater.on('update-available',info=>{
     availableVersion=info.version
+    getNotes(info)
     setUpdate(autoUpdater.autoDownload?'downloading':'available',autoUpdater.autoDownload?'正在下载':'有新版本可用')
   })
   autoUpdater.on('update-not-available',()=>setUpdate('latest','已是最新版本'))
@@ -544,6 +561,11 @@ function initUpdates(){
 }
 async function host(action,id,value){
   if(action==='state')return snapshot()
+  if(action==='release'){
+    const target=id===appRepo?availableVersion:catalog.find(t=>!t.web&&t.id===id&&/^[a-z][a-z0-9-]{1,55}$/.test(id))?.version
+    if(!target||value!==target)throw Error('版本已变化，请重新检查')
+    return shell.openExternal('https://github.com/hongmengchen/'+id+'/releases/tag/v'+encodeURIComponent(target))
+  }
   if(pet && !quitting && !installing){
     if(action==='pet-action')return pet.action(id,value)
     if(action==='pet'){

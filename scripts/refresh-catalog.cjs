@@ -37,7 +37,7 @@ async function refresh(){
     if(!semver.gt(version,item.version))continue
     const url='https://github.com/hongmengchen/'+item.id+'/releases/download/v'+version+'/'+item.id+'-plugin.zip'
     if(asset.browser_download_url!==url)throw Error('Incorrect asset source')
-    const next={...item,version,sha256:asset.digest.slice(7)}
+    const next={...item,version,notes:(release.body||'').trim().slice(0,6000),sha256:asset.digest.slice(7)}
     const root=fs.mkdtempSync(path.join(os.tmpdir(),'desk-index-'))
     try{
       const manifest=unpack(await download(next),next,root)

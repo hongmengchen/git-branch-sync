@@ -31,6 +31,14 @@ const policies=[
   ['autoInstall','空闲时自动重启更新','已下载完成、窗口隐藏且系统空闲 5 分钟后安装。有任务或终端时延后。'],
   ['autoPlugins','自动升级官方插件','每 4 小时检查一次。托盘空闲 5 分钟后逐个更新，跳过停用、锁定及第三方插件。']
 ]
+export function ReleaseNotes({notes,open}){
+  return <div style={{margin:'8px 0',lineHeight:1.6,overflowWrap:'anywhere'}}>
+    <div style={{whiteSpace:'pre-wrap',maxHeight:210,overflowY:'auto',userSelect:'text'}} tabIndex={0}>
+      {notes?.trim()?.replace(/^## +/gm,'').replace(/\r?\n\s*\r?\n/g,'\n')||'暂未获取到此版本的说明，可联网查看完整发布页。'}
+    </div>
+    {open&&<button style={{marginTop:6}} onClick={open}>完整发布说明 ↗</button>}
+  </div>
+}
 export function AppUpdates({s,run}){
   const phase=s.update, pending=running.includes(phase)
   const action={ready:'重启更新',available:'下载更新',checking:'检查中',downloading:'下载中',applying:'正在重启',error:'重试'}[phase]||'检查更新'
@@ -42,6 +50,7 @@ export function AppUpdates({s,run}){
       <div className="text">
         <strong>{s.name}</strong><code>v{s.version}{s.availableVersion?' → v'+s.availableVersion:''}</code>
         <Progress phase={phase} text={s.updateText||'通过 GitHub Releases 获取更新'} transfer={s.appTransfer} label="应用更新进度"/>
+        {s.availableVersion&&<ReleaseNotes notes={s.appNotes} open={()=>run('release','harness-desk',s.availableVersion)}/>}
       </div>
       <button className="primary update-action" disabled={pending||!!s.pluginJob} onClick={()=>run('update')}>
         <Icon size={15} aria-hidden="true"/>{action}

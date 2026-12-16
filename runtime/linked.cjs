@@ -57,13 +57,16 @@ function createLinked({call,notify}){
     return Object.fromEntries([...relate(await sessions(),trees)].map(([id,map])=>[id,{total:map.size,
       active:[...map.values()].some(s=>['working','waiting'].includes(s.live))}]))
   }
-  async function check(rows){
+  async function check(rows,revisions){
     for(const s of rows){
       if(s.provider==='antigravity')throw Error('包含只读 Antigravity 会话，已保护共享资源')
       if(s.historical)throw Error('会话记录分支与当前工作树不一致，请核对历史关联')
       if(s.pinned)throw Error('请先在 Codex 中核对并取消置顶')
       if(['working','waiting'].includes(s.live))throw Error('会话仍在运行或等待输入')
-      await call('session','session.check',s.provider,s.id,s.updatedAt)
+      const current=await call('session','session.check',s.provider,s.id,s.updatedAt)
+      if(typeof current!=='string'||!current)throw Error('无法核实会话版本，请更新会话插件')
+      if(revisions.has(s.key)&&revisions.get(s.key)!==current)throw Error('会话内容发生变化，请重新审查')
+      revisions.set(s.key,current)
     }
   }
   async function review(source,data){
@@ -96,9 +99,10 @@ function createLinked({call,notify}){
         throw Error('会话记录分支与当前工作树不一致，已保护资源')
       if(subject&&!related.some(r=>r.key===subject.key))throw Error('工作树已切换，无法确认会话归属')
       let block=''
-      try{await check(related)}catch(e){block=e.message}
+      const revisions=new Map()
+      try{await check(related,revisions)}catch(e){block=e.message}
       const reviewId=randomUUID()
-      plan={...p,rows:related,block,reviewId}
+      plan={...p,rows:related,block,reviewId,revisions}
       const {name,local,detached,remotes}=p.candidate
       publish({phase:'ready',busy:false,reviewId,text:'审查清理范围',rows:related,block,main:p.main,name,local,detached,
         selected:subject?[subject.key]:[],remotes:remotes.map(r=>r.remote)})
@@ -115,7 +119,7 @@ function createLinked({call,notify}){
     const refresh=async()=>{
       const current=group(p,await sessions())
       if(fingerprint(current)!==fingerprint(expected))throw Error('关联会话发生变化，请重新审查')
-      await check(current)
+      await check(current,p.revisions)
     }
     const change=async(s,action)=>{
       if(!await call('session','harness-change',s.provider,s.id,action,s.updatedAt))throw Error('已取消，后续步骤未执行')
@@ -126,6 +130,7 @@ function createLinked({call,notify}){
         await refresh()
         for(const s of p.rows.filter(s=>!s.archived)){
           await change(s,'archive')
+          p.revisions.delete(s.key)
           const current=group(p,await sessions())
           const updated=current.find(r=>r.key===s.key)
           if(!updated?.archived || updated.canonical!==s.canonical || updated.title!==s.title ||
