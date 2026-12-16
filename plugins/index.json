@@ -2,9 +2,9 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "description": "分支、同步和工作区变更",
-    "sha256": "4c4f42f25f5d11755acb8707a573c74ac4ba31fabae0d447244e18d7abdbc577",
+    "sha256": "5afb154c9d7b6cc156ed408f42db2e48e2b080110b0f4b2a222c96c7fd733c47",
     "builtin": true,
     "contributes": {
       "label": "分支",
