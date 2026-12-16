@@ -6,7 +6,7 @@ const semver=require('semver')
 const {setTimeout:delay}=require('node:timers/promises')
 const {autoUpdater}=require('electron-updater')
 const {connect}=require('./service.cjs')
-const {canAutoInstall}=require('./update-policy.cjs')
+const {canAutoInstall,autoCandidate,transfer}=require('./update-policy.cjs')
 const {trayEntries}=require('./tray-status.cjs')
 const {validate,readManifest,discover,download,unpack}=require('./catalog.cjs')
 const pkg=require('../package.json')
@@ -38,6 +38,9 @@ const community=require('./community.cjs')
 const {activate}=require('./lifetime.cjs')
 let scheduledId,installing=false
 let win,tray,quitting=false,settings,installed,active,legacyMode,gitState={},working=''
+let appTransfer=null,availableVersion='',appChecked=0,pluginJob='',checkingCatalog=false,catalogError='',catalogChecked=0
+const pluginProgress=new Map()
+let official=[]
 let update='idle',updateText='',catalog=[],builtins=[]
 const live=new Map(),errors=new Map()
 const participants={session:'harness-sessions',git:'git-branch-manager'}
@@ -111,7 +114,8 @@ function save(file,data){
   fs.renameSync(file+'.tmp',file)
 }
 function jobs(){return Object.values(gitState.jobs||{})}
-function busy(){return linked.state?.busy||terminals.tabs.size>0||jobs().some(x=>x.busy)||[...live.values()].some(x=>x.service?.pending.size)}
+function inUse(){return linked.state?.busy||terminals.tabs.size>0||jobs().some(x=>x.busy)||[...live.values()].some(x=>x.service?.pending.size)}
+function busy(){return !!pluginJob||inUse()}
 const artwork=new Map()
 function iconFor(id,current){
   if(!current?.version||current.web)return
@@ -129,10 +133,11 @@ function iconFor(id,current){
 }
 function snapshot(){
   return {desk,linked:linked.state,project:settings.project,launchers:launchers(),name:pkg.productName,version:pkg.version,settings,active,working,update,updateText,
+    appTransfer,availableVersion,appChecked,pluginJob,checkingCatalog,catalogError,catalogChecked,
     running:jobs().filter(x=>x.running).length,
     tools:catalog.map(item=>{
       const current=installed[item.id]
-      return {...item,art:iconFor(item.id,current),locked:current?.locked,grants:current?.grants,permissions:current?.permissions,current:current?.version,enabled:!!current?.enabled,error:errors.get(item.id),
+      return {...item,progress:pluginProgress.get(item.id),art:iconFor(item.id,current),locked:current?.locked,grants:current?.grants,permissions:current?.permissions,current:current?.version,enabled:!!current?.enabled,error:errors.get(item.id),
         newer:current?.version && semver.gt(item.version,current.version)}
     })}
 }
@@ -268,6 +273,7 @@ async function start(id,item=installed[id]){
   }catch(e){await stop(id);throw e}
 }
 async function select(id){
+  if(pluginJob===id && ['applying','rollback'].includes(pluginProgress.get(id)?.phase))id='plugins'
   if(!pinned.has(id) && !installed[id]?.enabled)throw Error('请先启用插件')
   active=id
   if(!pinned.has(id)&&settings.lastTool!==id){
@@ -290,7 +296,7 @@ async function grant(entry){
     detail:'每次复制都会显示内容并再次确认。暂不授权仍可使用其他功能。',buttons:['暂不授权','允许'],cancelId:0,defaultId:0})
   return result.response===1
 }
-async function manage(action,id){
+async function manage(action,id,automatic=false){
   if(linked.state?.busy && participant(id))throw Error('请等待关联清理结束')
   const entry=catalog.find(x=>x.id===id)
   if(!entry || !desk || pinned.has(id))throw Error('未知插件')
@@ -317,6 +323,7 @@ async function manage(action,id){
     await stop(id);errors.delete(id)
     installed[id]=action==='remove'?{removed:true}:{...old,enabled:false}
     persist()
+    pluginProgress.delete(id)
     if(action==='remove')fs.rmSync(path.join(pluginDir,id),{recursive:true,force:true})
     return
   }
@@ -333,11 +340,25 @@ async function manage(action,id){
   if(old?.version){const {previous,...prev}=old;next.previous=prev}
   const target=locationFor(id,next)
   if(!builtin){
-    const bytes=smoke?require('./smoke.cjs').download(entry):entry.web?await community.download(entry):await download(entry)
+    const started=Date.now()
+    let last=0
+    const progress=(size,total)=>{
+      const now=Date.now()
+      if(now-last<150 && size!==total)return
+      last=now
+      pluginStatus(id,'downloading','正在下载',transfer(size,total,size*1000/Math.max(100,now-started)))
+    }
+    pluginStatus(id,'downloading','正在下载')
+    const bytes=smoke?require('./smoke.cjs').download(entry):await (entry.web?community.download:download)(entry,progress)
+    pluginStatus(id,'verifying','校验 SHA256 和兼容性')
     const stage=target+'.partial'
     try{
       fs.rmSync(stage,{recursive:true,force:true})
       const checked=unpack(bytes,entry,stage)
+      if(automatic){
+        const oldManifest=readManifest(locationFor(id,old),id,old.version)
+        if(checked.permissions.some(p=>!oldManifest.permissions.includes(p)))throw Error('新版本申请额外权限，请手动更新')
+      }
       if(entry.web){
         next.permissions=checked.permissions
         next.grants=(old?.grants||[]).filter(p=>checked.permissions.includes(p))
@@ -350,7 +371,19 @@ async function manage(action,id){
     }finally{fs.rmSync(stage,{recursive:true,force:true})}
   }
   if(live.get(id)?.service?.pending.size || (id===scheduledId&&jobs().some(j=>j.busy)))throw Error('请等待操作完成后重试')
+  if(quitting||installing||linked.state?.busy||[...terminals.tabs.values()].some(t=>t.tab.tool===id))throw Error('工具正在使用，请稍后重试')
   const loaded=live.has(id)
+  if(loaded && !old?.web && live.get(id).service){
+    const status=await live.get(id).service.call('$status')
+    if(status.clients>1||status.busy){
+      if(automatic)return false
+      throw Error('另一窗口或后台任务正在使用插件，结束后再重试')
+    }
+  }
+  if(automatic && !idleForPlugins())return false
+  if(linked.state?.busy||[...terminals.tabs.values()].some(t=>t.tab.tool===id))throw Error('工具正在使用，请稍后重试')
+  if(live.get(id)?.service?.pending.size || (id===scheduledId&&jobs().some(j=>j.busy)))throw Error('工具忙，请稍后重试')
+  pluginStatus(id,'applying','正在切换版本')
   await stop(id)
   if(loaded&&!old?.web)await delay(2700)
   try{
@@ -360,6 +393,7 @@ async function manage(action,id){
     persist()
     layout()
   }catch(e){
+    pluginStatus(id,'rollback','启动失败，正在恢复')
     await stop(id)
     installed[id]=old
     if(old?.enabled){
@@ -370,11 +404,74 @@ async function manage(action,id){
   }
 }
 
-function setUpdate(state,text){update=state;updateText=text;notify()}
+function pluginStatus(id,phase,text,transfer=null){
+  pluginProgress.set(id,{phase,text,transfer,at:Date.now()})
+  notify()
+}
+async function refreshCatalog(includeCommunity){
+  if(checkingCatalog||pluginJob)return
+  checkingCatalog=true
+  official=[]
+  catalogError=''
+  notify()
+  try{
+    const rows=await discover()
+    for(const [id,p] of pluginProgress)if(p.phase==='done'||p.phase==='error'&&rows.some(r=>r.id===id&&r.version!==catalog.find(c=>c.id===id)?.version))pluginProgress.delete(id)
+    catalog=merge(catalog,rows)
+    official=rows
+    catalogChecked=Date.now()
+    persist()
+    if(includeCommunity){
+      catalog=merge(catalog,await community.discover())
+      persist()
+    }
+  }catch{
+    catalogError='目录刷新未完成，保留已验证的版本。请检查网络并重试。'
+  }finally{checkingCatalog=false;notify()}
+}
+function idleForPlugins(){
+  return desk && !quitting && !installing && !working && !checkingCatalog && !inUse() &&
+    settings.updates.autoPlugins===true && !win.isVisible() && powerMonitor.getSystemIdleTime()>=300
+}
+async function installPlugin(id,automatic=false){
+  if(pluginJob||checkingCatalog)throw Error('请等待当前更新完成')
+  pluginJob=id
+  pluginStatus(id,'preparing','正在准备')
+  try{
+    const changed=await manage('install',id,automatic)
+    if(changed===false)pluginStatus(id,'waiting','等待托盘空闲或其他窗口退出')
+    else pluginStatus(id,'done','已安装 v'+installed[id].version)
+  }catch(e){
+    pluginStatus(id,'error',e.message || '更新失败，请重试')
+    if(!automatic)throw e
+  }finally{pluginJob='';notify()}
+}
+async function updateOnePlugin(rows=official){
+  if(pluginJob||!idleForPlugins())return
+  const item=rows.find(row=>{
+    const prior=pluginProgress.get(row.id)
+    if(prior?.phase==='waiting' && Date.now()-prior.at<300000)return false
+    const entry=catalog.find(t=>t.id===row.id)
+    return entry && !entry.web && row.sha256===entry.sha256 && row.version===entry.version &&
+      autoCandidate(row,installed[row.id]) && pluginProgress.get(row.id)?.phase!=='error'
+  })
+  if(!item)return
+  // A standalone Git client can have a cleanup running outside the visible schedule.
+  const scheduler=live.get(scheduledId)?.service
+  if(scheduler && (await scheduler.call('$status')).busy)return
+  if(!pluginJob && idleForPlugins() && catalog.some(t=>t.id===item.id && t.sha256===item.sha256) && autoCandidate(item,installed[item.id]))await installPlugin(item.id,true)
+}
+function setUpdate(state,text,progress=null){
+  update=state;updateText=text;appTransfer=progress
+  if(state==='checking')availableVersion=''
+  if(['latest','available','ready'].includes(state))appChecked=Date.now()
+  notify()
+}
 async function installUpdate(restart=true){
   if(installing||quitting)return
   if(busy()||working||update!=='ready')throw Error('任务完成后再重试')
   installing=true
+  setUpdate('applying','正在准备重启…')
   try{
     for(const {service} of live.values()){
       if(!service||!service.close)continue
@@ -396,9 +493,12 @@ function initUpdates(){
   autoUpdater.autoDownload=settings.updates.autoDownload
   autoUpdater.autoInstallOnAppQuit=false
   autoUpdater.on('checking-for-update',()=>setUpdate('checking','正在检查更新…'))
-  autoUpdater.on('update-available',info=>setUpdate(autoUpdater.autoDownload?'downloading':'available','新版本 '+info.version))
+  autoUpdater.on('update-available',info=>{
+    availableVersion=info.version
+    setUpdate(autoUpdater.autoDownload?'downloading':'available',autoUpdater.autoDownload?'正在下载':'有新版本可用')
+  })
   autoUpdater.on('update-not-available',()=>setUpdate('latest','已是最新版本'))
-  autoUpdater.on('download-progress',info=>setUpdate('downloading','正在下载 '+Math.floor(info.percent)+'%'))
+  autoUpdater.on('download-progress',info=>setUpdate('downloading','正在下载',transfer(info.transferred,info.total,info.bytesPerSecond)))
   autoUpdater.on('update-downloaded',()=>setUpdate('ready','更新已就绪'))
   autoUpdater.on('error',()=>{
     if(quitting){
@@ -410,14 +510,16 @@ function initUpdates(){
   })
   if(!app.isPackaged)return
   const check=()=>{
+    if(desk && !quitting)refreshCatalog(false)
     if(['idle','error','latest'].includes(update))autoUpdater.checkForUpdates().catch(()=>{})
   }
   check()
   setInterval(check,4*3600000).unref()
   setInterval(()=>{
-    if(!working&&!busy()&&canAutoInstall({platform:process.platform,packaged:true,downloaded:update==='ready',
+    if(!installing&&!working&&!busy()&&canAutoInstall({platform:process.platform,packaged:true,downloaded:update==='ready',
       enabled:settings.updates.autoInstall,windowVisible:win.isVisible(),idleSeconds:powerMonitor.getSystemIdleTime(),
       jobs:jobs(),settingsWriting:0,quitting}))installUpdate().catch(()=>{})
+    else updateOnePlugin().catch(()=>{})
   },60000).unref()
 }
 async function host(action,id,value){
@@ -431,11 +533,19 @@ async function host(action,id,value){
     await terminals.close(id);return true
   }
   if(working||installing||quitting)throw Error('请等待当前操作完成')
+  if(desk && action==='discover')return refreshCatalog(true)
+  if(desk && action==='install')return installPlugin(id)
+  if(pluginJob && !['select','setting','copy','paste'].includes(action))throw Error('请等待插件更新完成')
   if(action==='update'){
     if(!app.isPackaged)throw Error('安装版支持应用内更新')
+    if(['checking','downloading','applying'].includes(update))return
     if(update==='ready')await installUpdate()
-    else if(update==='available')await autoUpdater.downloadUpdate()
-    else await autoUpdater.checkForUpdates()
+    else try{
+      if(update==='available'){
+        setUpdate('downloading','正在下载')
+        await autoUpdater.downloadUpdate()
+      }else await autoUpdater.checkForUpdates()
+    }catch{setUpdate('error','更新失败，请检查网络后重试')}
     return
   }
   working=action;notify()
@@ -451,13 +561,9 @@ async function host(action,id,value){
     }
     else if(action==='setting'){
       if(id==='theme'&&['system','dark','light'].includes(value))settings.theme=nativeTheme.themeSource=value
-      if(['autoDownload','autoInstall','onExit'].includes(id)&&typeof value==='boolean')settings.updates[id]=value
+      if(['autoDownload','autoInstall','onExit','autoPlugins'].includes(id)&&typeof value==='boolean')settings.updates[id]=value
       autoUpdater.autoDownload=settings.updates.autoDownload
       save(settingsFile,settings)
-    }else if(action==='discover'&&desk){
-      const incoming=await discover()
-      catalog=merge(merge(catalog,incoming),await community.discover())
-      persist()
     }else await manage(action,id)
   }finally{working='';notify()}
 }
@@ -473,6 +579,7 @@ async function init(){
   if(smoke)require('./smoke.cjs').seed(legacy)
   const old=desk&&!fs.existsSync(settingsFile)?read(legacy,{}):{}
   settings=read(settingsFile,{theme:'system',updates:{autoDownload:old.updates?.autoDownload!==false,autoInstall:old.updates?.autoInstall===true}})
+  settings.updates={autoDownload:true,autoInstall:false,onExit:true,autoPlugins:false,...settings.updates}
   save(settingsFile,settings)
   nativeTheme.themeSource=settings.theme
   builtins=desk?validate(require('../plugins/index.json')).filter(x=>x.builtin):[read(path.join(bundled,pkg.name,'plugin.json'))]
@@ -555,7 +662,7 @@ async function init(){
     const labels=trayMenu().items.map(item=>item.label)
     if(!labels.includes('设置') || !labels.includes('退出 '+pkg.productName))throw Error('托盘菜单不完整')
     if(builtins.some(x=>x.contributes?.provides==='session' && x.methods?.includes('list-view')) && !labels.includes('会话 · 最近更新'))throw Error('托盘缺少会话视图')
-    await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed})
+    await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed,updateOnePlugin})
     app.exit(0)
   }
 }
@@ -572,9 +679,9 @@ else {
       })
       return
     }
-    if(!quitting && (linked.state?.busy || jobs().some(j=>j.busy))){
+    if(!quitting && (pluginJob || linked.state?.busy || jobs().some(j=>j.busy))){
       e.preventDefault()
-      dialog.showMessageBox(win,{message:'Git 任务进行中，请在操作完成后退出。'})
+      dialog.showMessageBox(win,{message:'正在更新插件或执行任务，请在操作完成后退出。'})
       return
     }
     if(!quitting&&terminals.tabs.size){
