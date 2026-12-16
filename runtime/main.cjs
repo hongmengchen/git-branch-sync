@@ -217,7 +217,7 @@ async function start(id,item=installed[id]){
     if(manifest.contributes?.migrateMode && legacyMode!==null)await tool.service.call('mode',legacyMode!=='false',true)
     await wc.loadFile(path.join(root,manifest.ui))
     for(let tries=0;tries<60;tries++){
-      if(await wc.executeJavaScript("!!window.desk && !!document.body.innerText.trim()")){if(settings.project)contextFor(id,{project:settings.project});return}
+      if(await wc.executeJavaScript("!!window.desk && !!document.body.innerText.trim()")){if(settings.project)contextFor(id,{project:settings.project,initial:true});return}
       await delay(100)
     }
     throw Error('页面未能启动')
@@ -401,7 +401,7 @@ async function host(action,id,value){
       if(result.canceled)return
       settings.project=result.filePaths[0]
       save(settingsFile,settings)
-      for(const key of live.keys())contextFor(key,{project:settings.project})
+      for(const key of live.keys())contextFor(key,{project:settings.project,initial:false})
     }
     else if(action==='setting'){
       if(id==='theme'&&['system','dark','light'].includes(value))settings.theme=nativeTheme.themeSource=value
