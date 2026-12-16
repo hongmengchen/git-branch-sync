@@ -116,17 +116,22 @@
   {
     "id": "npm-token",
     "name": "npm Token",
-    "version": "0.8.2",
-    "description": "检查和更新 npm registry 凭据",
-    "sha256": "bb2943f075aaf9a3e61d868e19d94847a286dc5b27747814c574132b58b0640d",
+    "version": "0.9.0",
+    "description": "私有依赖诊断、GitLab 凭据轮换与 npm 登录",
+    "sha256": "3bd85cbcb77d8d69d162e829be8b67646181d11bbcaa4c68d83c2eaa1b579348",
     "builtin": false,
     "nativeTui": true,
     "contributes": {
       "label": "npm",
       "commands": [
         "tui",
-        "help"
+        "help",
+        "doctor"
+      ],
+      "events": [
+        "assistant"
       ]
-    }
+    },
+    "notes": "## 新增\n\n开发认证首页分开展示私有依赖凭据、glab 和 npm 官方登录。按 L 调用官方登录，按 D 查看当前项目的包路由及访问诊断。Agent 可运行 `npm-token doctor --project . --json`。\n\nHD 1.6 及以上支持砚青提醒。每次启动 HD 后打开一次插件，即可后台检查 GitLab 私有凭据的到期时间及访问异常，并接收自动换新失败提醒。HD 不执行自动轮换。\n\n## 改进\n\n区分 HTTP 401、403、项目不可访问和网络异常。可选的 npm 登录失效不会阻断私有源诊断或 GitLab 自动换新设置。\n\n## 兼容性\n\n保留原有 check、换新命令和用户配置。官方账号功能需要对应的 npm 或 glab。项目诊断只检查当前目录的直接依赖，最多请求 12 个已登记私有包的元数据，不下载依赖，不运行项目代码。"
   }
 ]
