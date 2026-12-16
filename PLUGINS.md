@@ -2,6 +2,17 @@
 
 以下原生协议仅面向官方仓库。第三方开发者请使用下文的受限网页协议。宿主固定从 hongmengchen 账户的 GitHub Releases 获取 ZIP。目录文件为 [plugins/index.json](plugins/index.json)，类型见 [plugin-api.ts](plugin-api.ts)。新工具默认不内置，在「发现」页面提供。内置工具的变更会在下次构建时打包。
 
+## 桌面助手事件
+
+HD 1.6 起，受信任的原生插件在 `contributes.events` 中声明 `assistant` 后，可使用已有后台通道。第三方网页插件没有此权限。使用相同的 `taskId` 更新同一任务，每次独立执行使用新 ID。
+
+```ts
+emit('assistant', {taskId: 'scan-42', status: 'working', progress: 35, title: '扫描项目'})
+emit('assistant', {taskId: 'scan-42', status: 'success'})
+```
+
+状态依次为 `waiting`、`failed`、`review`、`working`、`done`、`success`、`cancelled`，按此顺序展示。只有明确成功时才发送 `success`。任务 ID 使用 1–80 个字母、数字、下划线、点或连字符，进度以 0–100 表示。标题默认隐藏，禁止写入命令、凭据或用户的对话。来源和点击目标由宿主根据发送插件确定。关闭桌面助手时不缓存事件。
+
 ## 最小示例
 
 ZIP 根目录中的 `plugin.json`

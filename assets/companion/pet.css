@@ -1,0 +1,26 @@
+:root{color-scheme:light dark;--fg:light-dark(#172a29,#eff6f3);--soft:light-dark(#59726e,#a2bcb6);--paper:light-dark(#fffffc,#202625);--accent:light-dark(#086655,#7ee1cb);--line:light-dark(#d8e4de,#414c4a);--hover:light-dark(#eef6f3,#2e3a37);color:var(--fg);font:13px 'Segoe UI','Microsoft YaHei UI',sans-serif}
+*{box-sizing:border-box;user-select:none}
+[hidden]{display:none!important}
+body{margin:0;overflow:hidden}
+canvas{position:absolute;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+#card,#bubble{position:absolute;border:1px solid var(--line);background:var(--paper);border-radius:15px;box-shadow:0 3px 10px #001d1d20;display:flex;overflow:hidden}
+#card{flex-direction:column;left:10px;right:10px}
+#bubble{align-items:center;max-width:calc(100% - 20px);padding:3px 5px}
+button{color:inherit;background:none;border:0;font:inherit;border-radius:8px;padding:6px 8px;cursor:pointer;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+button:hover{background:var(--hover)}
+header,footer{display:flex;align-items:center;gap:4px;padding:5px 9px;flex:none}
+header{border-bottom:1px solid var(--line)}
+strong{margin-left:5px;font-size:14px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#count{flex:1;font-size:12px;color:var(--soft)}
+#close,#read{font-size:17px;line-height:18px;flex:none}
+footer{border-top:1px solid var(--line);font-size:12px;color:var(--soft);justify-content:space-between}
+#list{padding:5px;overflow:auto;scrollbar-width:thin;min-height:30px}
+#list button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 9px;text-align:left}
+#list span{flex:1;overflow:hidden;text-overflow:ellipsis}
+#list small{color:var(--accent);font-size:12px}
+#list p{margin:6px 9px;color:var(--soft)}
+#list .failed small{color:light-dark(#b03425,#ffa599)}
+#list .waiting small{color:light-dark(#8a5204,#ffd890)}
+#summary{font-weight:600;color:var(--accent)}
+@media(prefers-reduced-motion:no-preference){#card,#bubble{animation:appear .15s ease-out}@keyframes appear{from{opacity:0;transform:translateY(3px)}}}

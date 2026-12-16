@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<link rel="stylesheet" href="pet.css">
+<title>桌面助手</title>
+</head>
+<body>
+<canvas width="192" height="208" title="点击查看消息，拖动调整位置"></canvas>
+<div id="card" hidden>
+  <header><strong></strong><span id="count"></span><button id="settings">设置</button><button id="close" aria-label="收起">×</button></header>
+  <div id="list"></div>
+  <footer><button id="mute">静音一小时</button><button id="clear">清除已结束</button><button id="disable">关闭宠物</button></footer>
+</div>
+<div id="bubble" hidden><button id="summary"></button><button id="read" aria-label="收起消息">×</button></div>
+<script src="pet.js"></script>
+</body></html>

@@ -1,0 +1,234 @@
+{
+  "id": "yanqing",
+  "name": "砚青",
+  "romanization": "Yanqing",
+  "version": "1.0.0",
+  "description": "一条守在案头的小青龙，喜欢仔细检查，确认无误后就腾身一跃。",
+  "atlas": "yanqing-v2.png",
+  "atlasVersion": 2,
+  "sha256": "4bd92f8e6d37b943aafab89f949782e55ef35990c0e8a5c4962263dd63ae31f4",
+  "cell": {
+    "width": 192,
+    "height": 208
+  },
+  "columns": 8,
+  "rows": 11,
+  "states": [
+    {
+      "id": "idle",
+      "label": "待机",
+      "row": 0,
+      "durationsMs": [
+        280,
+        110,
+        110,
+        140,
+        140,
+        320
+      ],
+      "suggestedPlayback": "loop"
+    },
+    {
+      "id": "running-right",
+      "label": "向右游动",
+      "row": 1,
+      "durationsMs": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        220
+      ],
+      "suggestedPlayback": "loop"
+    },
+    {
+      "id": "running-left",
+      "label": "向左游动",
+      "row": 2,
+      "durationsMs": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        220
+      ],
+      "suggestedPlayback": "loop"
+    },
+    {
+      "id": "waving",
+      "label": "招手",
+      "row": 3,
+      "durationsMs": [
+        140,
+        140,
+        140,
+        280
+      ],
+      "suggestedPlayback": "once"
+    },
+    {
+      "id": "jumping",
+      "label": "腾跃",
+      "row": 4,
+      "durationsMs": [
+        140,
+        140,
+        140,
+        140,
+        280
+      ],
+      "suggestedPlayback": "once"
+    },
+    {
+      "id": "failed",
+      "label": "受挫",
+      "row": 5,
+      "durationsMs": [
+        140,
+        140,
+        140,
+        140,
+        140,
+        140,
+        140,
+        240
+      ],
+      "suggestedPlayback": "once"
+    },
+    {
+      "id": "waiting",
+      "label": "等候确认",
+      "row": 6,
+      "durationsMs": [
+        150,
+        150,
+        150,
+        150,
+        150,
+        260
+      ],
+      "suggestedPlayback": "loop"
+    },
+    {
+      "id": "running",
+      "label": "专注工作",
+      "row": 7,
+      "durationsMs": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        220
+      ],
+      "suggestedPlayback": "loop"
+    },
+    {
+      "id": "review",
+      "label": "复核",
+      "row": 8,
+      "durationsMs": [
+        150,
+        150,
+        150,
+        150,
+        150,
+        280
+      ],
+      "suggestedPlayback": "once"
+    }
+  ],
+  "look": {
+    "origin": "up",
+    "clockwise": true,
+    "stepDegrees": 22.5,
+    "poses": [
+      {
+        "degrees": 0,
+        "row": 9,
+        "column": 0
+      },
+      {
+        "degrees": 22.5,
+        "row": 9,
+        "column": 1
+      },
+      {
+        "degrees": 45,
+        "row": 9,
+        "column": 2
+      },
+      {
+        "degrees": 67.5,
+        "row": 9,
+        "column": 3
+      },
+      {
+        "degrees": 90,
+        "row": 9,
+        "column": 4
+      },
+      {
+        "degrees": 112.5,
+        "row": 9,
+        "column": 5
+      },
+      {
+        "degrees": 135,
+        "row": 9,
+        "column": 6
+      },
+      {
+        "degrees": 157.5,
+        "row": 9,
+        "column": 7
+      },
+      {
+        "degrees": 180,
+        "row": 10,
+        "column": 0
+      },
+      {
+        "degrees": 202.5,
+        "row": 10,
+        "column": 1
+      },
+      {
+        "degrees": 225,
+        "row": 10,
+        "column": 2
+      },
+      {
+        "degrees": 247.5,
+        "row": 10,
+        "column": 3
+      },
+      {
+        "degrees": 270,
+        "row": 10,
+        "column": 4
+      },
+      {
+        "degrees": 292.5,
+        "row": 10,
+        "column": 5
+      },
+      {
+        "degrees": 315,
+        "row": 10,
+        "column": 6
+      },
+      {
+        "degrees": 337.5,
+        "row": 10,
+        "column": 7
+      }
+    ]
+  }
+}

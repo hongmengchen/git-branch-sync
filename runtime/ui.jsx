@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {Ellipsis,Blocks,Settings2,Package,RefreshCw,Monitor,Sun,Moon,Check} from 'lucide-react'
 import logo from '../assets/icon.svg'
 import './ui.css'
+import PetSettings from './pet-settings.jsx'
 import Linked from './linked.jsx'
 import {AppUpdates,Progress,UpdateDock,time} from './updates.jsx'
 import Console from './console.jsx'
@@ -93,6 +94,7 @@ function App(){
         <section><strong>外观</strong><div className="space"/>
           {[[Monitor,'system','跟随系统'],[Sun,'light','浅色'],[Moon,'dark','深色']].map(([C,key,label])=>
             <button key={key} aria-pressed={settings.theme===key} onClick={()=>run('setting','theme',key)}><C size={16}/>{label}</button>)}</section>
+        {desk&&s.pet&&<PetSettings pet={s.pet} run={run}/>}
         <AppUpdates s={s} run={run}/>
       </article>}
       {!center&&active!=='linked'&&active!=='terminal'&&active!=='settings'&&<div className="empty"><Icon id={active}/>{current?.error||'正在加载…'}{current?.error&&<button onClick={()=>run('select',active)}>重试</button>}</div>}

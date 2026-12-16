@@ -1,0 +1,134 @@
+const $=id=>document.getElementById(id)
+const canvas=document.querySelector('canvas')
+const ctx=canvas.getContext('2d',{willReadFrequently:true})
+const image=new Image()
+const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+let state,pack,pos,pointer,grab,tip,action,frame=0,deadline=0,finished,pass,timeout
+const send=window.pet.send
+const mode={success:'jumping',working:'running',review:'review',failed:'failed',waiting:'waiting'}
+const shown=()=>!$('card').hidden
+function hit(x,y){
+  if(!pos||!state)return false
+  const box=canvas.getBoundingClientRect()
+  const u=Math.floor((x-box.left)*192/box.width),v=Math.floor((y-box.top)*208/box.height)
+  return u>=0&&v>=0&&u<192&&v<208&&ctx.getImageData(u,v,1,1).data[3]>48
+}
+function passthrough(){
+  if(!pointer||grab)return
+  const {x,y}=pointer
+  const ignore=!document.elementFromPoint(x,y)?.closest('#card,#bubble')&&!hit(x,y)
+  if(ignore!==pass){pass=ignore;send('pass',pass)}
+}
+function draw(){
+  clearTimeout(timeout)
+  if(!state||!pos||!image.naturalWidth)return
+  const main=state.items[0]
+  const stamp=main?.id+':'+main?.status+':'+main?.at
+  let name=pos.direction||mode[main?.status]||(!main&&!finished?'waving':'idle')
+  if(['jumping','failed','review','waving'].includes(name)&&finished===stamp)name='idle'
+  const still=state.reduced||reduce.matches
+  let look=-1
+  if(!still&&state.look&&name==='idle'&&pack.v===2&&pointer){
+    const dx=pointer.x-pos.x,dy=pointer.y-pos.y,d=Math.hypot(dx,dy)
+    if(d>state.size*.06 && d<180)look=(Math.round(Math.atan2(dx,-dy)*8/Math.PI)+16)%16
+  }
+  const s=pack.states.find(x=>x.id===name)
+  const next=look>=0?'look'+look:name+':'+(s.once?stamp:'')
+  const now=performance.now()
+  if(action!==next||still){action=next;frame=0;deadline=now+s.durationsMs[0]}
+  else if(now>=deadline){
+    frame++
+    if(frame>=s.durationsMs.length){
+      if(s.once){finished=stamp;draw();return}
+      frame=0
+    }
+    deadline=now+s.durationsMs[frame]
+  }
+  ctx.clearRect(0,0,192,208)
+  ctx.drawImage(image,(look>=0?look%8:frame)*192,(look>=0?9+(look>>3):s.row)*208,192,208,0,0,192,208)
+  passthrough()
+  if(!document.hidden&&!still&&look<0)timeout=setTimeout(draw,Math.max(10,deadline-now))
+}
+function place(){
+  if(!pos||!state)return
+  const {size}=state
+  Object.assign(canvas.style,{left:pos.x-size/2+'px',top:pos.y-size*13/24+'px',width:size+'px',height:size*13/12+'px',cursor:state.fixed?'pointer':'grab'})
+  const above=pos.y>innerHeight/2
+  for(const el of [$('card'),$('bubble')]){
+    el.style[above?'top':'bottom']='auto'
+    el.style[above?'bottom':'top']=(above?innerHeight-pos.y:pos.y)+size*.53+'px'
+    el.style.maxHeight=Math.max(120,Math.max(innerHeight-pos.y,pos.y)-size*.53-10)+'px'
+  }
+  $('bubble').style[ pos.x>innerWidth/2?'left':'right' ]='auto'
+  $('bubble').style[ pos.x>innerWidth/2?'right':'left' ]='10px'
+}
+function render(){
+  if(!state)return
+  document.querySelector('strong').textContent=state.name
+  $('count').textContent=state.items.length+' 条消息'
+  $('mute').textContent=state.mutedUntil>Date.now()?'恢复提醒':'暂停一小时'
+  tip=state.items.find(x=>x.bubble)
+  $('bubble').hidden=shown()||!tip||!!grab
+  $('summary').textContent=tip?[tip.source,tip.label].join(' · ')+(state.items.filter(x=>x.bubble).length>1?'  +'+(state.items.filter(x=>x.bubble).length-1):''):''
+  const list=$('list'),scroll=list.scrollTop
+  list.replaceChildren()
+  if(!state.items.length){
+    const p=document.createElement('p')
+    p.textContent='有新进展时，我会在这里提醒你。'
+    list.append(p)
+  }
+  for(const row of state.items){
+    const b=document.createElement('button'),name=document.createElement('span'),label=document.createElement('small')
+    name.textContent=[row.source,row.detail].filter(Boolean).join(' · ')
+    label.textContent=row.label+(row.progress!=null?' '+row.progress+'%':'')
+    b.className=row.status
+    b.title=name.textContent+' · '+new Date(row.at).toLocaleTimeString()
+    b.append(name,label)
+    b.onclick=()=>jump(row.id)
+    list.append(b)
+  }
+  list.scrollTop=scroll
+  place();draw()
+}
+function toggle(){ $('card').hidden=shown();render() }
+function jump(id){ $('card').hidden=true;send('open',id);render() }
+$('settings').onclick=()=>{toggle();send('settings')}
+$('read').onclick=()=>send('read',tip?.id)
+$('summary').onclick=()=>jump(tip?.id)
+$('close').onclick=toggle
+for(const key of ['clear','mute','disable'])$(key).onclick=()=>send(key)
+canvas.onpointerdown=e=>{
+  if(!hit(e.clientX,e.clientY)||e.button!==0)return
+  grab={x:e.screenX,y:e.screenY}
+  canvas.setPointerCapture(e.pointerId)
+  if(!state.fixed)send('grab')
+}
+canvas.onpointermove=e=>{
+  if(!grab||state.fixed)return
+  if(Math.hypot(e.screenX-grab.x,e.screenY-grab.y)>4)grab.moved=true
+  if(grab.moved)send('drag')
+}
+function drop(e){
+  if(!grab)return
+  const click=!grab.moved&&e.type==='pointerup'
+  grab=null
+  send('drop')
+  if(click)toggle()
+}
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=drop
+document.oncontextmenu=e=>{e.preventDefault();toggle()}
+document.onmousemove=e=>{
+  pointer={x:e.clientX,y:e.clientY}
+  passthrough()
+  if(!grab&&state?.look && (action==='idle'||action?.startsWith('look')))draw()
+}
+document.documentElement.onmouseleave=()=>{pointer=null;if(!grab){pass=true;send('pass',true);draw()}}
+document.onvisibilitychange=draw
+reduce.onchange=draw
+image.onload=()=>{if(image.naturalWidth!==1536||image.naturalHeight!==(pack.v===2?2288:1872))send('image-error');else draw()}
+image.onerror=()=>send('image-error')
+window.pet.listen((key,value)=>{
+  if(key==='pack'){pack=value;image.src=value.url}
+  if(key==='place'){pos=value;place();draw()}
+  if(key==='state'){state=value;render()}
+})
