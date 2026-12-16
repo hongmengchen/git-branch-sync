@@ -53,6 +53,10 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  for(const file of ['runtime/worker.cjs','runtime/service.cjs'])copy(base,file)
  const modules=name==='harness-sessions'?['backend','codex-history','harness-cli','harness-history','harness-pagination','harness-projects']:
  ['backend','branch-index','branch-url','branches','changes','cleanup','legacy-sync','scheduler','settings','sync','tray-status']
+ if(name==='git-branch-manager' && fs.existsSync(path.join(base,'electron/cleanup-tasks.cjs'))){
+   modules.push('cleanup-tasks')
+   copy(base,'skills/git-branch-review/SKILL.md')
+ }
  for(const mod of modules)copy(base,'electron/'+mod+'.cjs')
  if(name==='harness-sessions'){
  // Keep retries of pre-1.3 packages byte-identical.
