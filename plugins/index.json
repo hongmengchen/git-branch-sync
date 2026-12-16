@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.8.1",
+    "version": "1.8.2",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "bf6701864263396fc16d61dc24a0197e87a4b52150f90e14c08a539acebefa53",
+    "sha256": "a250c325a764c705a5233e1da7bd5764c70e3455177fcd894ba3e5e124d299b4",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -40,6 +40,7 @@
         "list-view",
         "harness-change",
         "codex-hooks",
+        "claude-hooks",
         "session.check"
       ],
       "events": [
@@ -56,7 +57,7 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 修复\r\n\r\nCodex 只保留压缩日志时，关联清理、归档、恢复和删除可以正确核实会话。\r\n\r\n## 改进\r\n\r\n确认前后复核文件身份与内容，遇到损坏、缺失或两种格式并存时说明原因并停止。独立版可在更新前查看版本说明。\r\n\r\n## 兼容性\r\n\r\n所有写操作仍由 Codex 官方接口完成。请使用支持压缩日志的 Codex 版本。"
+    "notes": "## 新增\r\n\r\n会话工具支持 Claude Code 状态 Hook。配合 Harness Desk 1.6.2 的桌面助手，可接收 Codex 和 Claude Code 的等待确认、本轮结束及失败提醒。\r\n\r\n## 改进\r\n\r\n点击砚青消息会定位到对应 Agent 的会话并刷新最新内容。Codex 还能通过本地轮次索引补充结束、失败与中断状态。\r\n\r\n## 兼容性\r\n\r\n需要本机 Node.js。在会话侧栏选择 Claude Code，点击「安装状态 Hook」，通过 /hooks 核对后开启新会话。Codex 需审核状态 Hook。提醒取决于 Agent 版本与可用事件。Hook 不记录会话正文，也不代为审批。"
   },
   {
     "id": "skill-stats",
