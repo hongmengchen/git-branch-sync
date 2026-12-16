@@ -39,6 +39,17 @@ const {activate}=require('./lifetime.cjs')
 let scheduledId,installing=false
 let win,tray,quitting=false,settings,installed,active,legacyMode,gitState={},working=''
 let appTransfer=null,availableVersion='',appChecked=0,pluginJob='',checkingCatalog=false,catalogError='',catalogChecked=0
+const previews=require('./update-policy.cjs').previews()
+function announce(page,body){
+  if(!app.isPackaged||!win||win.isVisible())return
+  try{
+    const {Notification}=require('electron')
+    if(!Notification.isSupported())return
+    const notice=new Notification({title:'Harness Desk · 更新可用',body:body.slice(0,180)+'\n点击查看版本说明',silent:true})
+    notice.once('click',()=>{if(!quitting&&!win.isDestroyed()){show();select(page).catch(()=>{})}})
+    notice.show()
+  }catch{} // Notifications may be disabled. The tray menu retains the preview.
+}
 const pluginProgress=new Map()
 let official=[]
 let update='idle',updateText='',catalog=[],builtins=[]
@@ -179,6 +190,9 @@ function trayMenu(){
   })
   if(pet)rows.splice(rows.length-3,0,{label:'桌面宠物',type:'checkbox',checked:pet.state().enabled,
     click:()=>host('pet','enabled',!pet.state().enabled).catch(()=>show())})
+  if(catalog.some(t=>autoCandidate(t,installed[t.id])))
+    rows.splice(1,0,{label:'查看插件更新说明',click:()=>open('plugins')})
+  if(availableVersion)rows.splice(1,0,{label:'查看应用更新说明 · v'+availableVersion,click:()=>open('settings')})
   return Menu.buildFromTemplate(rows)
 }
 function refreshTray(){
@@ -437,6 +451,9 @@ async function refreshCatalog(includeCommunity){
     for(const [id,p] of pluginProgress)if(p.phase==='done'||p.phase==='error'&&rows.some(r=>r.id===id&&r.version!==catalog.find(c=>c.id===id)?.version))pluginProgress.delete(id)
     catalog=merge(catalog,rows)
     official=rows
+    const fresh=rows.filter(row=>autoCandidate(row,installed[row.id])&&previews.record(row.id,row.version))
+    if(fresh.length)announce('plugins',fresh.map(t=>t.name+' '+installed[t.id].version+' → '+t.version).join('\n'))
+    refreshTray()
     catalogChecked=Date.now()
     persist()
     if(includeCommunity){
@@ -473,7 +490,7 @@ async function updateOnePlugin(rows=official){
     return entry && !entry.web && row.sha256===entry.sha256 && row.version===entry.version &&
       autoCandidate(row,installed[row.id]) && pluginProgress.get(row.id)?.phase!=='error'
   })
-  if(!item)return
+  if(!item || !previews.ready(item.id,item.version))return
   // A standalone Git client can have a cleanup running outside the visible schedule.
   const scheduler=live.get(scheduledId)?.service
   if(scheduler && (await scheduler.call('$status')).busy)return
@@ -532,6 +549,8 @@ function initUpdates(){
   autoUpdater.on('update-available',info=>{
     availableVersion=info.version
     getNotes(info)
+    if(previews.record('app:desk',info.version))announce('settings',pkg.productName+' '+pkg.version+' → '+info.version)
+    refreshTray()
     setUpdate(autoUpdater.autoDownload?'downloading':'available',autoUpdater.autoDownload?'正在下载':'有新版本可用')
   })
   autoUpdater.on('update-not-available',()=>setUpdate('latest','已是最新版本'))
@@ -554,7 +573,7 @@ function initUpdates(){
   setInterval(check,4*3600000).unref()
   setInterval(()=>{
     if(!installing&&!working&&!busy()&&canAutoInstall({platform:process.platform,packaged:true,downloaded:update==='ready',
-      enabled:settings.updates.autoInstall,windowVisible:win.isVisible(),idleSeconds:powerMonitor.getSystemIdleTime(),
+      enabled:settings.updates.autoInstall&&previews.ready('app:desk',availableVersion),windowVisible:win.isVisible(),idleSeconds:powerMonitor.getSystemIdleTime(),
       jobs:jobs(),settingsWriting:0,quitting}))installUpdate().catch(()=>{})
     else updateOnePlugin().catch(()=>{})
   },60000).unref()
@@ -726,7 +745,7 @@ async function init(){
     const labels=trayMenu().items.map(item=>item.label)
     if(!labels.includes('设置') || !labels.includes('退出 '+pkg.productName))throw Error('托盘菜单不完整')
     if(builtins.some(x=>x.contributes?.provides==='session' && x.methods?.includes('list-view')) && !labels.includes('会话 · 最近更新'))throw Error('托盘缺少会话视图')
-    await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed,updateOnePlugin,pet})
+    await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed,updateOnePlugin,previews,pet})
     app.exit(0)
   }
 }

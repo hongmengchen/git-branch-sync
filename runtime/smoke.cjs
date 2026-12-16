@@ -7,7 +7,7 @@ exports.seed=legacy=>{
   fs.mkdirSync(path.dirname(legacy),{recursive:true})
   fs.writeFileSync(legacy,JSON.stringify({repos:[],updates:{autoDownload:false,autoInstall:true}}))
 }
-exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,updateOnePlugin,pet})=>{
+exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,updateOnePlugin,previews,pet})=>{
   const state=()=>host('state')
   if(desk){
     assert.equal((await state()).settings.updates.autoDownload,false)
@@ -231,7 +231,7 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,update
     await host('install',entry.id)
     release('1.1.0',true)
     const power=require('electron').powerMonitor
-    const idle=power.getSystemIdleTime
+    const idle=power.getSystemIdleTime,realReady=previews.ready
     try{
       power.getSystemIdleTime=()=>301
       await updateOnePlugin([entry])
@@ -241,6 +241,10 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,update
       await updateOnePlugin([entry])
       assert.equal(installed[entry.id].version,'1.0.0')
       power.getSystemIdleTime=()=>301
+      previews.record(entry.id,entry.version)
+      await updateOnePlugin([entry])
+      assert.equal(installed[entry.id].version,'1.0.0')
+      previews.ready=()=>true
       await updateOnePlugin([entry])
       assert.equal((await state()).tools.find(t=>t.id===entry.id).progress.phase,'done')
       release('1.2.0',true,['copy'])
@@ -249,6 +253,7 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,update
       assert.equal(installed[entry.id].version,'1.1.0')
     }finally{
       power.getSystemIdleTime=idle
+      previews.ready=realReady
       await host('setting','autoPlugins',false)
     }
     assert.equal(await live.get(entry.id).service.call('version'),'1.1.0')

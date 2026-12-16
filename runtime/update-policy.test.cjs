@@ -31,3 +31,18 @@ test('real streamed bytes drive determinate and unknown length progress with siz
  await assert.rejects(readBytes(response({}),9),/大小/)
  await assert.rejects(readBytes(response({'content-length':11}),10),/大小/)
 })
+
+test('automatic installation waits after each newly discovered version',()=>{
+ let now=1
+ const p=require('./update-policy.cjs').previews(()=>now)
+ assert.equal(p.record('app','1'),true)
+ assert.equal(p.ready('app','1'),false)
+ now+=299999
+ assert.equal(p.record('app','1'),false)
+ assert.equal(p.ready('app','1'),false)
+ now++
+ assert.equal(p.ready('app','1'),true)
+ assert.equal(p.ready('other','1'),false)
+ assert.equal(p.record('app','2'),true)
+ assert.equal(p.ready('app','2'),false)
+})
