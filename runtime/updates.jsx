@@ -1,6 +1,7 @@
 import React from 'react'
 import {ArrowDownToLine,Check,Clock3,RefreshCw,AlertCircle,RotateCw,LoaderCircle} from 'lucide-react'
 import logo from '../assets/icon.svg'
+import {parseReleaseNotes} from './release-notes.mjs'
 import './updates.css'
 
 const size=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?Math.round(n/1024)+' KB':n+' B'
@@ -31,12 +32,21 @@ const policies=[
   ['autoInstall','空闲时自动重启更新','已下载完成、窗口隐藏且系统空闲 5 分钟后安装。有任务或终端时延后。'],
   ['autoPlugins','自动升级官方插件','每 4 小时检查一次。发现新版本至少 5 分钟后，托盘空闲满 5 分钟才逐个更新，跳过停用、锁定及第三方插件。']
 ]
+function inlineNote(text){
+  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g).map((part,i)=>
+    part.startsWith('`')&&part.endsWith('`')?<code key={i}>{part.slice(1,-1)}</code>:
+    part.startsWith('**')&&part.endsWith('**')?<strong key={i}>{part.slice(2,-2)}</strong>:part)
+}
 export function ReleaseNotes({notes,open}){
-  return <div style={{margin:'8px 0',lineHeight:1.6,overflowWrap:'anywhere'}}>
-    <div style={{whiteSpace:'pre-wrap',maxHeight:210,overflowY:'auto',userSelect:'text'}} tabIndex={0}>
-      {notes?.trim()?.replace(/^## +/gm,'').replace(/\r?\n\s*\r?\n/g,'\n')||'暂未获取到此版本的说明，可联网查看完整发布页。'}
-    </div>
-    {open&&<button style={{marginTop:6}} onClick={open}>完整发布说明 ↗</button>}
+  const groups=parseReleaseNotes(notes)
+  return <div className="release-notes" aria-label="版本更新说明">
+    {groups.length?groups.map((group,i)=><div className={'release-group'+(group.title?'':' untitled')} key={i}>
+      {group.title&&<h3>{group.title}</h3>}
+      <div className="release-copy">{group.blocks.map((block,j)=>block.type==='list'?
+        <ul key={j}>{block.items.map((item,k)=><li key={k}>{inlineNote(item)}</li>)}</ul>:
+        <p key={j}>{inlineNote(block.text)}</p>)}</div>
+    </div>):<p className="release-empty">暂未获取到此版本的说明，可联网查看完整发布页。</p>}
+    {open&&<button className="release-link" onClick={open}>完整发布说明 ↗</button>}
   </div>
 }
 export function AppUpdates({s,run}){
@@ -45,7 +55,7 @@ export function AppUpdates({s,run}){
   const Icon=phase==='ready'?RotateCw:phase==='available'?ArrowDownToLine:RefreshCw
   return <div className="app-updates">
     <h2>应用更新</h2>
-    <section>
+    <section className="app-update-row">
       <img src={logo} width="38" height="38" alt=""/>
       <div className="text">
         <strong>{s.name}</strong><code>v{s.version}{s.availableVersion?' → v'+s.availableVersion:''}</code>
