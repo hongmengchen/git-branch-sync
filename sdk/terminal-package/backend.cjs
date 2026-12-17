@@ -15,10 +15,12 @@ function verify() {
 }
 
 exports.verify = verify
-exports.start = async ({handle}) => {
+exports.start = async ({handle, emit}) => {
   verify()
   handle('verify', () => {
     verify()
     return {name:manifest.name, version:manifest.version, guide:require('./guide.json')}
   })
+  const alerts = require('./guide.json').credentialAlerts
+  if (alerts) require('./alerts.cjs').start(verify, emit, alerts)
 }
