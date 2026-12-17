@@ -7,6 +7,8 @@ const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const ttl=15*60*1000
 const percent=n=>Number.isFinite(n)?Math.min(100,Math.max(0,Math.floor(n))):undefined
 function labelFor(item){
+  if(item.status==='done' && item.target.focusNote) return item.target.count
+    ? '本轮结束 · '+item.target.count+' 项待办' : '本轮结束 · 查看笔记'
   if(!item.target.credential)return words[item.status]
   const title={waiting:'即将到期',failed:'异常',review:'待核实'}[item.status]
   return title?(item.target.credential==='credential.other'?'其他凭据':'凭据')+title:words[item.status]
@@ -45,7 +47,7 @@ class Inbox {
   }
   codex(id,data,now=Date.now()){return this.session('codex',id,data,now)}
   session(agent,id,data,now=Date.now(),detail){
-    if(!['claude','codex'].includes(agent)||typeof id!=='string')return
+    if(!['claude','codex','antigravity'].includes(agent)||typeof id!=='string')return
     if(!uuid.test(id)||!Number.isSafeInteger(data?.at)||data.at>now||now-data.at>=ttl)return
     const status={working:'working',waiting:'waiting',done:'done',failed:'failed',stopped:'cancelled'}[data.live]
     const key=agent+':'+id, old=this.items.get(key)
@@ -54,9 +56,18 @@ class Inbox {
     // SQLite uses seconds. A terminal verdict outranks a late tool or Stop signal.
     if(same&&(old.status==='failed'||old.status==='cancelled'||old.status==='done'&&status!=='failed'))return
     const at=same&&data.indexed?Math.max(data.at,old.at):data.at
-    return this.post(key,agent==='claude'?'Claude Code':'Codex',status,
+    return this.post(key,{claude:'Claude Code',codex:'Codex',antigravity:'Antigravity'}[agent],status,
       {page:'harness-sessions',agent,session:id},
       {at,turn,detail:detail||old?.detail,expires:['working','waiting'].includes(status)})
+  }
+  annotate(item,note){
+    if(!item || item.status!=='done' || !item.target.session)return
+    delete item.target.focusNote
+    delete item.target.count
+    if(Number.isSafeInteger(note?.count) && note.count>=0){
+      item.target.focusNote=true
+      item.target.count=note.count
+    }
   }
   plugin(id,label,data){
     if(typeof data?.taskId!=='string'||!/^[\w.-]{1,80}$/.test(data.taskId))return
@@ -116,7 +127,7 @@ function watchSessions(folder,onEvent,signals,interval=2500){
   let closed=false,busy=false,since=Date.now()
   const seen=new Map()
   try{
-    for(const agent of ['codex','claude']){
+    for(const agent of ['codex','claude','antigravity']){
       stops.push(watchCodex(path.join(folder,agent+'-events'),(id,data)=>onEvent(agent,id,data)))
     }
   }catch(e){for(const stop of stops)stop();throw e}

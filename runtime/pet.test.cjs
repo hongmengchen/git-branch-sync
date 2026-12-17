@@ -123,3 +123,28 @@ test('multi-agent watchers skip old completions, deduplicate polls and dispose t
   await delay(120)
   assert.equal(list.length,2)
 })
+
+test('session notes decorate one terminal notice, never leak note bodies and reset on failure',()=>{
+  for(const agent of ['codex','claude','antigravity']){
+    const box=new Inbox(), at=Date.now(),turnId=require('node:crypto').randomUUID()
+    const end={at,turnId,live:'done'}
+    box.session(agent,id,end,at)
+    const item=box.items.get(agent+':'+id)
+    box.annotate(item,{count:2,body:'secret'})
+    box.session(agent,id,end,at)
+    const list=box.view(opts,at)
+    assert.equal(list.length,1)
+    assert.match(list[0].label,/2 项待办/)
+    assert.equal(item.target.focusNote,true)
+    assert.equal(item.target.session,id)
+    assert(!JSON.stringify(list).includes('secret'))
+    box.annotate(item,null)
+    assert.equal(box.view(opts,at)[0].label,'本轮结束')
+    assert(!item.target.focusNote)
+    box.annotate(item,{count:0})
+    assert.match(box.view(opts,at)[0].label,/查看笔记/)
+    box.session(agent,id,{...end,live:'failed'},at)
+    assert.equal(box.view(opts,at)[0].status,'failed')
+    assert(!box.items.get(agent+':'+id).target.focusNote)
+  }
+})
