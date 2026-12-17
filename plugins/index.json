@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.9.0",
+    "version": "1.10.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "62dbb6c0836e57378ac5a0e2de5a3da6a9d2674ae9cb301e028a2b5eb63646f9",
+    "sha256": "0db9650e6541fcfd58d30cfbc8c5f4238a190acb2d637271e0e927a72a5da48a",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -61,7 +61,7 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 新增\r\n\r\n在 Codex、Claude Code 和 Antigravity 会话右侧记下决定、粘贴截图，或将回复摘到 Markdown 笔记。点击「回到原文」可查看当时的讨论。左栏可搜索笔记、汇总跨会话待办，勾选后同步更新原笔记。\r\n\r\n## 改进\r\n\r\n标题栏集中显示会话状态、分支和常用操作，侧栏支持调整宽度。Windows 独立版支持从兼容的 Skill Stats 打开指定会话。配合 Harness Desk v1.7.0，点击砚青的结束提醒可直接查看未完成事项。\r\n\r\n## 修复\r\n\r\n快速切换会话时保留编辑内容，短暂的文件占用会自动重试。发现其他窗口已修改笔记时提示保留草稿。\r\n\r\n## 兼容性\r\n\r\n笔记和图片在本机独立保存，归档或删除原会话不会移除笔记。Antigravity 状态 Hook 可在会话侧栏按需安装，需要支持主会话结束事件的版本。没有事件时仍可使用笔记和待办。"
+    "notes": "## 新增\r\n\r\n笔记支持实时排版编辑，标题、强调、列表、待办、表格及本地图片在编辑时直接显示。按 Ctrl+S 可立即保存，也可使用保存按钮。\r\n\r\n## 改进\r\n\r\n保留自动保存，提供实时编辑、Markdown 源码和阅读视图。支持撤销、粘贴截图和直接勾选待办；切换会话时会保存正在编辑的表格。\r\n\r\n## 兼容性\r\n\r\n沿用已有 Markdown 笔记和本地附件格式，独立版和 Harness Desk 插件继续共享数据。实时编辑隐藏 Markdown 标记，精确修改标记时可切换源码模式。"
   },
   {
     "id": "skill-stats",
