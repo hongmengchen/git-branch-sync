@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.11.0",
+    "version": "1.12.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "5d2b763e2b1fa9ee6a92c83bca4afd5b820b55a6a2d6422356fe4a005cac88a9",
+    "sha256": "cafc8fe712535b17f56ad6e69cada4cb1d0e3953c6af3a10fa658f2b361828ea",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -38,6 +38,7 @@
       "serial": [
         "mode",
         "list-view",
+        "note-auto-sort",
         "harness-change",
         "codex-hooks",
         "claude-hooks",
@@ -61,7 +62,7 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 新增\r\n\r\n笔记的实时编辑和阅读视图支持拖拽任务排序，也可使用方向键调整；排序限定在同一列表、同一级，子任务和说明随任务一起移动。\r\n\r\n拖拽过程中可按 Esc 取消；编辑时可用 Ctrl + Z 撤销，阅读视图提供撤销排序按钮。\r\n\r\n## 修复\r\n\r\n修复阅读视图中带空行的待办列表出现复选框和文字分行的问题，长内容在文字区域自然换行。\r\n\r\n修复勾选任务或自动保存导致图片反复加载、闪烁的问题；附件不可用时显示状态提示。\r\n\r\n## 兼容性\r\n\r\n继续使用现有 Markdown 笔记和附件格式。排序保留任务状态、层级和原有章节；独立版与 Harness Desk 插件共享数据。"
+    "notes": "## 新增\r\n\r\n笔记待办默认在勾选或取消勾选后自动排序：未完成的任务排在前面，已完成的任务排在后面。实时编辑、阅读视图和跨会话待办都支持。\r\n\r\n在左上角「会话设置 → 笔记设置」可以关闭自动排序；独立版与 Harness Desk 插件共用这一设置。\r\n\r\n每个连续的待办块也能选择「跟随全局、开启或关闭」，编辑和阅读时均可设置，互不影响。\r\n\r\n## 兼容性\r\n\r\n只调整当前连续待办块中的同级任务；空行或普通列表项分隔的块互不影响。子任务、说明及同一状态下的顺序会保留。修改设置不会批量重排已有笔记，无法安全调整的格式会保留原顺序。块级设置以 Markdown 注释随笔记保存，在源码模式可见。编辑时可撤销勾选和排序，阅读视图可单独撤销排序。"
   },
   {
     "id": "skill-stats",
