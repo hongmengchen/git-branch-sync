@@ -1,7 +1,7 @@
 {
   "name": "harness-desk",
   "productName": "Harness Desk",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Desktop workspace for developer tools",
   "author": "hongmengchen",
   "license": "MIT",
@@ -16,6 +16,7 @@
     "dist:mac": "npm run build && electron-builder --mac dmg --arm64 --x64 --publish never",
     "smoke": "electron . --smoke",
     "test:tray": "electron scripts/check-tray.cjs",
+    "test:settings": "electron scripts/check-settings.cjs",
     "shell": "vite build runtime --base ./ --outDir ../shell --emptyOutDir",
     "cli": "node scripts/build-cli.cjs"
   },

@@ -7,15 +7,17 @@ const defaults={enabled:false,size:112,look:true,fixed:false,reduced:false,priva
   waiting:true,failed:true,completed:true,mutedUntil:0}
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
 
-exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,signals,reminder,announced,sessionTitle,harden})=>{
+exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,signals,reminder,announced,sessionTitle,harden,canConfigurePlugin=()=>false})=>{
   const prefs=path.join(root,'assistant','settings.json')
   const builtin=path.join(__dirname,'../assets/pet/manifest.json')
   const folder=path.join(cache,'assistants')
   const hooks=path.join(cache,'harness-sessions')
-  const opts={...defaults}
+  const opts={...defaults,pluginAlerts:{}}
   try {
     const saved=read(prefs,{})
     for(const k of Object.keys(defaults))if(typeof saved[k]===typeof defaults[k])opts[k]=saved[k]
+    if(saved.pluginAlerts && typeof saved.pluginAlerts==='object' && !Array.isArray(saved.pluginAlerts))
+      opts.pluginAlerts=Object.fromEntries(Object.entries(saved.pluginAlerts).filter(([id,value])=>/^[a-z][a-z0-9-]{1,55}$/.test(id)&&value===false))
     if(![80,112,144].includes(opts.size))opts.size=defaults.size
     if(Number.isInteger(saved.pos?.x)&&Number.isInteger(saved.pos?.y))opts.pos=saved.pos
     if(/^[a-f0-9]{64}$/.test(saved.custom)){
@@ -23,7 +25,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
       opts.name=String(saved.name||'自定义角色').slice(0,40)
     }
   }catch{} // Broken assistant preferences must not block the main window.
-  const inbox=new Inbox()
+  const inbox=new Inbox(id=>opts.pluginAlerts[id]!==false)
   const syncTimes=new Map()
   const began=Date.now()
   let pet,pack,cleanupWatch,timer,locked=false,drag,ready=false,notice='',last='',ignored
@@ -170,6 +172,11 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
       fs.renameSync(target+'.tmp',target)
       save(path.join(dest,'manifest.json'),meta)
       opts.custom=data.hash;opts.name=data.name;notice=''
+    }else if(key==='plugin-alert'){
+      const id=value?.id
+      if(typeof id!=='string'||!/^[a-z][a-z0-9-]{1,55}$/.test(id)||typeof value.enabled!=='boolean'||!canConfigurePlugin(id))throw Error('无效的插件提醒设置')
+      if(value.enabled)delete opts.pluginAlerts[id]
+      else {opts.pluginAlerts[id]=false;inbox.remove(item=>(item.target.plugin||item.target.page)===id)}
     }else if(key==='reset'){
       delete opts.custom;delete opts.name;notice=''
     }else if(key==='home')delete opts.pos
@@ -188,7 +195,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     render();notify()
   }
   async function action(key,id){
-    if(key==='settings')return open({page:'settings'})
+    if(key==='settings')return open({page:'settings',section:'personalization'})
     if(key==='configure'&&['claude','codex','antigravity'].includes(id))return open({page:'harness-sessions',agent:id})
     if(key==='mute')return change('mute',opts.mutedUntil<=Date.now())
     if(key==='disable')return change('enabled',false)
