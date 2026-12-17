@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.10.2",
+    "version": "1.11.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "7c6d80387a98946e892da8b7b8e67bd040a84dec9d5ba9db95e095f9b0201694",
+    "sha256": "5d2b763e2b1fa9ee6a92c83bca4afd5b820b55a6a2d6422356fe4a005cac88a9",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -61,14 +61,14 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 修复\r\n\r\n修复深色主题下笔记编辑光标为黑色、不易看清的问题。实时编辑、源码视图和表格编辑中的光标随深浅主题变化。\r\n\r\n## 兼容性\r\n\r\n沿用现有 Markdown 笔记和附件格式，独立版与 Harness Desk 插件继续共享数据。"
+    "notes": "## 新增\r\n\r\n笔记的实时编辑和阅读视图支持拖拽任务排序，也可使用方向键调整；排序限定在同一列表、同一级，子任务和说明随任务一起移动。\r\n\r\n拖拽过程中可按 Esc 取消；编辑时可用 Ctrl + Z 撤销，阅读视图提供撤销排序按钮。\r\n\r\n## 修复\r\n\r\n修复阅读视图中带空行的待办列表出现复选框和文字分行的问题，长内容在文字区域自然换行。\r\n\r\n修复勾选任务或自动保存导致图片反复加载、闪烁的问题；附件不可用时显示状态提示。\r\n\r\n## 兼容性\r\n\r\n继续使用现有 Markdown 笔记和附件格式。排序保留任务状态、层级和原有章节；独立版与 Harness Desk 插件共享数据。"
   },
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "0.5.3",
+    "version": "0.6.0",
     "description": "本地技能使用趋势、关联会话和 SKILL.md 预览",
-    "sha256": "d54f66e73a5d1fabf6ea6c5b0b0ff2b1ae26e147fc68c83dd03f40b78da48215",
+    "sha256": "78d1bdd37c659bdcbc608d454776d5962f19af6565cd981c49779ea1ce18e877",
     "builtin": true,
     "contributes": {
       "events": [
@@ -83,7 +83,7 @@
         "session"
       ]
     },
-    "notes": "## 新增\n\n技能列表可按使用次数或最近使用时间排序。Windows 独立版安装兼容的 Harness Sessions 后，可点击会话名称打开对应记录。\n\n## 兼容性\n\nHD 内的会话跳转需要启用会话插件。独立软件联动需要 Harness Sessions 1.8.4 或更新版本。"
+    "notes": "## 新增\n\n技能文件面板可切换 Markdown 预览和源码，支持标题、列表、表格、待办及技能目录内的常见图片。\n\n可复制已加载的 Markdown 源码，也可单独复制预览中的代码块。\n\n## 兼容性\n\n文件预览仍最多加载 256 KiB；文件超出时会提示复制范围。为避免自动访问外部资源，外部图片以文字占位，链接仅供查看。复制仅在点击按钮时使用剪贴板，独立版与 Harness Desk 插件均支持。"
   },
   {
     "id": "argo-token",
