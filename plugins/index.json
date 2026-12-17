@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.11.0",
+    "version": "1.13.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "5d2b763e2b1fa9ee6a92c83bca4afd5b820b55a6a2d6422356fe4a005cac88a9",
+    "sha256": "2728d32cbaa4319a45bff8bb9da5dcf64cb18a63cf8b8c242527ca945585e827",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -38,6 +38,7 @@
       "serial": [
         "mode",
         "list-view",
+        "note-auto-sort",
         "harness-change",
         "codex-hooks",
         "claude-hooks",
@@ -61,7 +62,7 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 新增\r\n\r\n笔记的实时编辑和阅读视图支持拖拽任务排序，也可使用方向键调整；排序限定在同一列表、同一级，子任务和说明随任务一起移动。\r\n\r\n拖拽过程中可按 Esc 取消；编辑时可用 Ctrl + Z 撤销，阅读视图提供撤销排序按钮。\r\n\r\n## 修复\r\n\r\n修复阅读视图中带空行的待办列表出现复选框和文字分行的问题，长内容在文字区域自然换行。\r\n\r\n修复勾选任务或自动保存导致图片反复加载、闪烁的问题；附件不可用时显示状态提示。\r\n\r\n## 兼容性\r\n\r\n继续使用现有 Markdown 笔记和附件格式。排序保留任务状态、层级和原有章节；独立版与 Harness Desk 插件共享数据。"
+    "notes": "## 新增\r\n\r\n笔记阅读状态下可按 Ctrl + Enter 进入编辑，再次按下可返回阅读；Ctrl + S 仍可立即保存。\r\n\r\n## 改进\r\n\r\n待办块右上角直接显示自动排序的设置，悬停时突出当前任务块，点击设置可切换跟随全局、开启或关闭。\r\n\r\n勾选触发排序时，任务以轻微位移动画呈现；启用系统减少动态效果时不会播放动画。\r\n\r\n笔记编辑和阅读视图统一正文基础样式，切换时按滚动比例恢复阅读位置。复杂排版或长笔记可能仍有少量位置偏移。\r\n\r\n## 兼容性\r\n\r\n现有 Markdown 笔记、待办块设置和排序规则保持兼容，独立应用与 Harness Desk 插件均可使用。"
   },
   {
     "id": "skill-stats",
