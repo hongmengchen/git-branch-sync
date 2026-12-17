@@ -51,6 +51,10 @@ foreach($p in Get-ChildItem $Packages -Directory){
       if($LASTEXITCODE){throw 'Missing session history module in npm package'}
       node -e "const root='@hongmengchen/harness-sessions/'; if(require(root+'plugin.json').methods?.includes('codex-hooks')) require('node:assert/strict').equal(typeof require(root+'electron/codex-hook-settings.cjs').manageHooks,'function')"
       if($LASTEXITCODE){throw 'Missing session hook manager in npm package'}
+      # Start the same backend as the CLI, then read an empty fixture note.
+      # This also loads the bundled Markdown parser without touching real notes.
+      node -e "const path=require('node:path'),root=process.argv[1],manifest=require(path.join(root,'plugin.json')); (async()=>{const h={}; await require(path.join(root,'electron/backend.cjs')).start({dir:path.join(process.cwd(),'backend-probe'),emit(){},handle:(name,fn)=>h[name]=fn}); if(manifest.methods.includes('notebook')){const note=await h.notebook(null,'get',{provider:'codex',id:'fixture'});if(note.body!==''||!Array.isArray(note.items))throw Error('Invalid fixture note')} if(manifest.methods.includes('antigravity-hooks')&&typeof require(path.join(root,'electron/antigravity-hook.cjs')).manage!=='function')throw Error('Missing Antigravity hook')})().catch(e=>{console.error(e);process.exitCode=1})" $module
+      if($LASTEXITCODE){throw 'Session backend or notebook failed to start from npm package'}
     }
     if($p.Name -eq 'hd-sdk'){
       node -e "const x=require('@hongmengchen/hd-sdk');if(x.defineTerminal({id:'local-test',name:'Git',command:'git'}).protocol!==1)process.exit(1)"
@@ -58,6 +62,10 @@ foreach($p in Get-ChildItem $Packages -Directory){
       $bin=$m.bin.psobject.Properties.Name|Select-Object -First 1
       $answer=npx --offline --no-install $bin --version --json
       if($LASTEXITCODE -or $answer -notmatch [regex]::Escape($m.version)){throw "version $answer"}
+      if($p.Name -eq 'harness-sessions'){
+        $result=npx --offline --no-install $bin list --json | ConvertFrom-Json
+        if($LASTEXITCODE -or !$result.PSObject.Properties['sessions']){throw 'Session CLI list failed from npm package'}
+      }
       if($bin -eq 'create-hd-plugin'){
         npx --offline --no-install $bin local-test|Out-Null
         if(!(Test-Path 'local-test/plugin.json')){throw 'template'}

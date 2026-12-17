@@ -62,6 +62,11 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  // A CLI client may start the shared worker before the desktop client.
  if(identity.methods?.includes('codex-hooks'))copy(base,'electron/codex-hook-settings.cjs')
  if(identity.methods?.includes('claude-hooks'))copy(base,'electron/claude-hook.cjs')
+ if(identity.methods?.includes('antigravity-hooks'))copy(base,'electron/antigravity-hook.cjs')
+ if(identity.methods?.includes('notebook')){
+   copy(base,'electron/notebook.cjs')
+   copy(base,'electron/note-markdown.mjs')
+ }
  // Keep retries of pre-1.3 packages byte-identical.
  if(fs.existsSync(path.join(base,'electron/codex-index.cjs'))){
    for(const mod of ['codex-index','codex-hook','antigravity'])copy(base,'electron/'+mod+'.cjs')
