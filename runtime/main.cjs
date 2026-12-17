@@ -90,8 +90,8 @@ async function approved(message,detail){
  if(smoke)return true
  return (await dialog.showMessageBox(win,{title:'Harness Desk',message,detail,buttons:['取消','继续'],defaultId:0,cancelId:0})).response===1
 }
-async function openTerminal(id,project=settings.project,extra=[]){
- const native=[...entries.builtins,...locals(dir).filter(t=>t.enabled)].find(e=>e.id===id)
+async function openTerminal(id,project=settings.project,extra=[],fromAlert=false){
+ const native=!fromAlert&&[...entries.builtins,...locals(dir).filter(t=>t.enabled)].find(e=>e.id===id)
  let name,spec
  if(native){
    name=native.name
@@ -106,7 +106,8 @@ async function openTerminal(id,project=settings.project,extra=[]){
    name=m.name
  }
  await select('terminal')
- return terminals.open(id,name,spec)
+ if(fromAlert && terminals.focusTool(id))return
+ return terminals.open(id,name,spec,!native)
 }
 function contextFor(id,ctx){
  const t=live.get(id)
@@ -749,10 +750,15 @@ async function init(){
         if(tool?.manifest.methods?.includes('session.signals'))return tool.service?.call('session.signals',since)
       },
       sessionTitle:(agent,id)=>live.get(participants.session)?.preview?.find(s=>s.agent===agent&&s.id===id)?.title?.slice(0,80),
-      open:async({page,session,agent,project})=>{
+      open:async({page,session,agent,project,pluginAlert})=>{
         if(quitting||installing)return
         if(!smoke)show()
         if(!pinned.has(page)&&!installed[page]?.enabled)return select('plugins')
+        // The source is determined by the worker connection, never by the event payload.
+        if(pluginAlert && !installed[page]?.web && catalog.some(t=>t.id===page&&t.nativeTui)
+          && live.get(page)?.manifest.entries?.tui){
+          return openTerminal(page,'',[],true)
+        }
         await select(page)
         if(agent){
           if(!live.get(page)?.service)throw Error('会话插件尚未就绪')
@@ -799,7 +805,7 @@ async function init(){
     const labels=trayMenu().items.map(item=>item.label)
     if(!labels.includes('设置') || !labels.includes('退出 '+pkg.productName))throw Error('托盘菜单不完整')
     if(builtins.some(x=>x.contributes?.provides==='session' && x.methods?.includes('list-view')) && !labels.includes('会话 · 最近更新'))throw Error('托盘缺少会话视图')
-    if(testingStartup)await require('./smoke.cjs').checkBackground({win,live,host,pet})
+    if(testingStartup)await require('./smoke.cjs').checkBackground({win,live,host,pet,terminals})
     else await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed,updateOnePlugin,previews,pet})
     app.exit(0)
   }

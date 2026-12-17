@@ -358,19 +358,34 @@ exports.loginFixture=()=>{
   return {getLoginItemSettings:()=>state,setLoginItemSettings:opts=>{state=opts}}
 }
 exports.seedBackground=({catalog,installed,pluginDir,config})=>{
-  const entry=catalog.find(t=>t.nativeTui&&t.contributes?.events?.includes('assistant'))
+  assert.ok(path.basename(process.env.USERPROFILE).startsWith('hmck-test-'))
+  assert.equal(path.join(process.env.USERPROFILE,'.config','hmck'),config)
+  const entry=catalog.find(t=>t.nativeTui&&t.id===(process.env.HD_BACKGROUND_ID||'npm-token'))
   assert.ok(entry)
   const {id,version}=entry
-  require('./catalog.cjs').unpack(fs.readFileSync(process.env.HD_BACKGROUND_ZIP),entry,path.join(pluginDir,id,version))
+  const fixture={...entry,sha256:process.env.HD_BACKGROUND_SHA256||entry.sha256}
+  const manifest=require('./catalog.cjs').unpack(fs.readFileSync(process.env.HD_BACKGROUND_ZIP),fixture,path.join(pluginDir,id,version))
+  assert.ok(manifest.contributes.events.includes('assistant'))
   installed[id]={version,local:true,enabled:true}
   const root=path.join(config,'assistant')
   fs.mkdirSync(root,{recursive:true})
   fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({enabled:true}))
   const dir=path.join(process.env.APPDATA,id)
   fs.mkdirSync(dir,{recursive:true})
-  fs.writeFileSync(path.join(dir,'last-refresh-failed'),'')
+  const exp=id==='argo-token'?Math.floor(Date.now()/1000)+600:1
+  const token='fixture.'+Buffer.from(JSON.stringify({exp})).toString('base64url')+'.fixture'
+  const home=process.env.USERPROFILE
+  if(id==='argo-token'){
+    fs.mkdirSync(path.join(home,'.argocd'),{recursive:true})
+    fs.writeFileSync(path.join(home,'.argocd','token'),token)
+    // This HTTP address must never be contacted by the background checker.
+    fs.writeFileSync(path.join(dir,'config.json'),JSON.stringify({server:'http://example.invalid'}))
+  }else if(id==='kube-token'){
+    fs.mkdirSync(path.join(home,'.kube'),{recursive:true})
+    fs.writeFileSync(path.join(home,'.kube','config'),JSON.stringify({users:[{name:'fixture',user:{token}}]}))
+  }else fs.writeFileSync(path.join(dir,'last-refresh-failed'),'')
 }
-exports.checkBackground=async({win,live,host,pet})=>{
+exports.checkBackground=async({win,live,host,pet,terminals})=>{
   const tool=[...live.values()].find(t=>t.service&&!t.view)
   assert.ok(tool)
   const {id,name}=tool.manifest
@@ -380,6 +395,10 @@ exports.checkBackground=async({win,live,host,pet})=>{
     await delay(100)
   }
   assert.ok((await pet.window().webContents.executeJavaScript("document.querySelector('#list').textContent")).includes(name))
+  const alert=pet.state().items.find(x=>x.source===name)
+  assert.equal(alert.bubble,true)
+  if(id==='argo-token')assert.equal(alert.label,'凭据即将到期')
+  if(id==='kube-token')assert.equal(alert.label,'其他凭据异常')
   assert.equal(tool.view,undefined)
   assert.equal(win.isVisible(),false)
   const toggle=click=>win.webContents.executeJavaScript('document.querySelector("[aria-label=开机自启]").'+(click?'click()':'checked'))
@@ -390,6 +409,36 @@ exports.checkBackground=async({win,live,host,pet})=>{
     assert.equal((await host('state')).autoStart,expected)
     await delay(80)
     assert.equal(await toggle(false),expected)
+  }
+  for(let attempt=0;attempt<2;attempt++){
+    await host('select','settings')
+    await pet.window().webContents.executeJavaScript(
+      attempt?"document.querySelector('#list button').click()":"document.querySelector('#summary').click()")
+    for(let i=0;i<100;i++){
+      if((await host('state')).active==='terminal' && [...terminals.tabs.values()].some(r=>r.pid))break
+      await delay(100)
+    }
+    assert.equal((await host('state')).active,'terminal')
+    assert.equal(terminals.tabs.size,1)
+    const [record]=terminals.tabs.values()
+    assert.equal(record.tab.tool,id)
+    assert.ok(record.pid)
+    const selected="document.querySelector('.term-tab[data-on=true] button')?.textContent"
+    for(let i=0;i<50&&(await win.webContents.executeJavaScript(selected))!==name;i++)await delay(100)
+    assert.equal(await win.webContents.executeJavaScript(selected),name)
+    const read=()=>win.webContents.executeJavaScript("document.querySelector('.terminal-pane:not([hidden]) .xterm-rows')?.textContent || ''")
+    for(let i=0;i<100&&!(await read()).includes('Harness Desk');i++)await delay(100)
+    assert.ok((await read()).includes('Harness Desk'),'Expected a running terminal tool, not just a tab')
+    assert.equal(tool.view,undefined)
+  }
+  await terminals.shutdown(id)
+  if(id==='argo-token'||id==='kube-token'){
+    const file=id==='argo-token'?['.argocd','token']:['.kube','config']
+    const fixtureFile=path.join(process.env.USERPROFILE,...file)
+    assert.ok(/fixture\.[A-Za-z0-9_-]+\.fixture/.test(fs.readFileSync(fixtureFile,'utf8')))
+    fs.unlinkSync(fixtureFile)
+    for(let i=0;i<100&&pet.state().items.some(x=>x.source===name);i++)await delay(100)
+    assert.ok(!pet.state().items.some(x=>x.source===name))
   }
   await host('select',id)
   assert.equal(live.get(id),tool)
@@ -402,5 +451,5 @@ exports.checkBackground=async({win,live,host,pet})=>{
   await host('enable',id)
   assert.ok(live.get(id).service&&!live.get(id).view)
   await host('disable',id)
-  console.log('Headless plugin, assistant alert, login toggle, lazy UI reuse and shutdown passed')
+  console.log(id,'headless check, pet click, terminal reuse, login toggle, lazy UI and shutdown passed')
 }

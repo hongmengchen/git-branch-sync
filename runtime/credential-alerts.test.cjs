@@ -32,4 +32,19 @@ test('same alert key is isolated per source and replay does not reset read state
   assert.equal(box.items.get('tool:a:credential').read,true)
   box.plugin('a','A',{...data,status:'failed'})
   assert.ok(!box.items.get('tool:a:credential').read)
+  assert.deepEqual(box.view({private:true}).map(x=>x.label),['凭据即将到期','凭据异常'])
+  assert.ok(box.plugin('a','A',{...data,status:'cancelled'}))
+  assert.equal(box.items.size,1)
+})
+
+test('notification focuses only the running plugin, never a same-id local tab',()=>{
+  const {Terminals}=require('./terminals.cjs')
+  const messages=[]
+  const terminals=new Terminals(msg=>messages.push(msg))
+  for(const [id,plugin,closing] of [['local',false,false],['closed',true,true],['running',true,false]]){
+    terminals.tabs.set(id,{tab:{id,tool:'example'},plugin,closing})
+  }
+  assert.equal(terminals.focusTool('absent'),false)
+  assert.equal(terminals.focusTool('example'),true)
+  assert.deepEqual(messages,[{id:'running',focus:true}])
 })

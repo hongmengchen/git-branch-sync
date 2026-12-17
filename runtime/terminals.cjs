@@ -4,11 +4,17 @@ const {envFor}=require('./entries.cjs')
 const path=require('node:path')
 class Terminals{
  constructor(publish){this.publish=publish;this.tabs=new Map()}
- open(tool,name,spec){
+ focusTool(tool){
+ const existing=[...this.tabs.values()].find(r=>r.plugin && !r.closing && r.tab.tool===tool)
+ if(!existing)return false
+ this.publish({id:existing.tab.id,focus:true})
+ return true
+ }
+ open(tool,name,spec,plugin=false){
  if(this.tabs.size>=12)throw Error('请先关闭不用的终端')
  const id=randomUUID()
  const broker=fork(path.join(__dirname,'pty-host.cjs'),[],{silent:true,windowsHide:true,execArgv:[],env:{...envFor(),ELECTRON_RUN_AS_NODE:'1'}})
- const tab={id,name,tool,cwd:spec.cwd},record={broker,tab}
+ const tab={id,name,tool,cwd:spec.cwd},record={broker,tab,plugin}
  this.tabs.set(id,record)
  this.publish({tab})
  let ended=false

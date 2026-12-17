@@ -6,6 +6,11 @@ const words={waiting:'等待确认',failed:'执行失败',review:'正在复核',
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const ttl=15*60*1000
 const percent=n=>Number.isFinite(n)?Math.min(100,Math.max(0,Math.floor(n))):undefined
+function labelFor(item){
+  if(!item.target.credential)return words[item.status]
+  const title={waiting:'即将到期',failed:'异常',review:'待核实'}[item.status]
+  return title?(item.target.credential==='credential.other'?'其他凭据':'凭据')+title:words[item.status]
+}
 
 class Inbox {
   items=new Map()
@@ -33,7 +38,7 @@ class Inbox {
     this.remove(x=>x.expires && x.at+ttl<now)
     return this.sorted().map(([,x])=>({
       id:x.id,source:x.source,status:x.status,at:x.changed,progress:x.progress,
-      label:words[x.status],detail:opts.private?'':x.detail,
+      label:labelFor(x),detail:opts.private?'':x.detail,
       bubble:!x.read && opts.mutedUntil<=now && (x.status==='waiting'?opts.waiting:
         x.status==='failed'?opts.failed:['done','success'].includes(x.status)?opts.completed && now-x.changed<6500:false)
     }))
@@ -55,7 +60,10 @@ class Inbox {
   }
   plugin(id,label,data){
     if(typeof data?.taskId!=='string'||!/^[\w.-]{1,80}$/.test(data.taskId))return
-    return this.post('tool:'+id+':'+data.taskId,label,data.status,{page:id},{
+    const key='tool:'+id+':'+data.taskId
+    if(data.status==='cancelled')return this.items.delete(key)
+    const credential=['credential','credential.other'].includes(data.taskId)?data.taskId:undefined
+    return this.post(key,label,data.status,{page:id,pluginAlert:true,credential},{
       progress:data.progress,detail:typeof data.title==='string'?data.title.slice(0,80):undefined})
   }
 }
