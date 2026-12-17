@@ -27,14 +27,18 @@ exports.notice=notice
 
 exports.start=(verify,emit,options)=>{
   const home=homedir()
-  let snapshot,active=false,child,pending=false,timer
+  let snapshot,child,pending=false,timer
+  const active=new Set()
   function deliver(){
     if(!snapshot)return
-    const next=notice(snapshot)
-    if(!next&&!active)return
-    const [status,title]=next||['cancelled','提醒已解除']
-    active=!!next
-    emit('assistant',{taskId:'credential',status,title})
+    for(const [taskId,entry] of [['credential',snapshot],['credential.other',snapshot.other]]){
+      const next=entry&&notice(entry)
+      if(!next&&!active.has(taskId))continue
+      const [status,title]=next||['cancelled','提醒已解除']
+      if(next)active.add(taskId)
+      else active.delete(taskId)
+      emit('assistant',{taskId,status,title:taskId==='credential.other'?'其他'+title:title})
+    }
   }
   function refresh(){
     if(child){pending=true;return}
