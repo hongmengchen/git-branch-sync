@@ -296,6 +296,7 @@ async function activateTool(id,item,background){
       if(!linked.state?.busy)pet?.tasks(id,value.items)
     }
     if(id===scheduledId && name==='state'){gitState=value;pet?.git(id,value);refreshTray();notify()}
+    if(name==='notes-changed' && id===participants.session)void pet?.refreshNote(value,true)
     if(name==='session-tray' && manifest.contributes?.provides==='session'){
       tool.preview=value
       refreshTray()
@@ -745,12 +746,20 @@ async function init(){
   if(desk){
     pet=require('./pet.cjs').createPet({root:config,cache,read,save,notify,win,smoke,harden,
       canReadSessions:()=>installed[participants.session]?.enabled&&!installed[participants.session].web,
+      announced:(provider,id,revision)=>{
+        const tool=live.get(participants.session)
+        if(tool?.manifest.methods?.includes('session.announced'))return tool.service?.call('session.announced',provider,id,revision)
+      },
+      reminder:(provider,id)=>{
+        const tool=live.get(participants.session)
+        if(tool?.manifest.methods?.includes('session.reminder'))return tool.service?.call('session.reminder',provider,id)
+      },
       signals:since=>{
         const tool=live.get(participants.session)
         if(tool?.manifest.methods?.includes('session.signals'))return tool.service?.call('session.signals',since)
       },
       sessionTitle:(agent,id)=>live.get(participants.session)?.preview?.find(s=>s.agent===agent&&s.id===id)?.title?.slice(0,80),
-      open:async({page,session,agent,project,pluginAlert})=>{
+      open:async({page,session,agent,project,pluginAlert,focusNote})=>{
         if(quitting||installing)return
         if(!smoke)show()
         if(!pinned.has(page)&&!installed[page]?.enabled)return select('plugins')
@@ -762,7 +771,7 @@ async function init(){
         await select(page)
         if(agent){
           if(!live.get(page)?.service)throw Error('会话插件尚未就绪')
-          contextFor(page,{agent,id:session,fromTray:true,fromPet:true})
+          contextFor(page,{agent,id:session,fromTray:true,fromPet:true,...(focusNote && {focusNote:true})})
         }
         if(project)contextFor(page,{project})
       }

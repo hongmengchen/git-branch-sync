@@ -27,10 +27,10 @@ export default function PetSettings({pet:p,run}){
       <section>
         <div className="text"><strong>会话提醒</strong>
           <p>{p.sessions?'点击气泡打开对应会话。审批和回复仍在原应用中进行。':'请先安装并启用会话插件。'}</p>
-          {p.sessions&&<p>在会话侧栏安装状态 Hook，并在对应 Agent 中核对启用状态。</p>}
+          {p.sessions&&<p>在会话侧栏安装状态 Hook。任务结束时，有未完成项的提醒会直达笔记。</p>}
         </div><div className="space"/>
-        {p.sessions&&['codex','claude'].map(id=><button key={id} onClick={()=>act('configure',id)}>
-          {id==='codex'?'Codex':'Claude Code'}<ArrowUpRight size={14}/></button>)}
+        {p.sessions&&['codex','claude','antigravity'].map(id=><button key={id} onClick={()=>act('configure',id)}>
+          {{codex:'Codex',claude:'Claude Code',antigravity:'Antigravity'}[id]}<ArrowUpRight size={14}/></button>)}
       </section>
       <section>{toggle('private','隐藏任务详情')}<div className="space"/>
         <button onClick={()=>act('mute')}>{p.mutedUntil>Date.now()?'恢复提醒':'暂停提醒一小时'}</button>

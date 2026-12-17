@@ -7,7 +7,7 @@ const defaults={enabled:false,size:112,look:true,fixed:false,reduced:false,priva
   waiting:true,failed:true,completed:true,mutedUntil:0}
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
 
-exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,signals,sessionTitle,harden})=>{
+exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,signals,reminder,announced,sessionTitle,harden})=>{
   const prefs=path.join(root,'assistant','settings.json')
   const builtin=path.join(__dirname,'../assets/pet/manifest.json')
   const folder=path.join(cache,'assistants')
@@ -51,13 +51,31 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     }
   }
   function post(...args){if(opts.enabled && inbox.post(...args))render()}
+  async function refreshNote({provider,id},update=false){
+    const key=provider+':'+id, item=inbox.items.get(key)
+    if(item?.status!=='done'||(update&&!item.target.focusNote))return
+    const seq=item.check=(item.check||0)+1
+    try{
+      const note=await reminder(provider,id)
+      if(inbox.items.get(key)===item && item.check===seq && canReadSessions()){
+        inbox.annotate(item,note)
+        render()
+        if(!update && note?.count===0 && note.revision && !locked && ready && state().items.find(x=>x.bubble)?.id===item.id){
+          await announced(provider,id,note.revision)
+        }
+      }
+    }catch{} // Keep ordinary completion notices with older or offline plugins.
+  }
   function session(){
     if(opts.enabled && canReadSessions()){
       if(!cleanupWatch)try{
         cleanupWatch=watchSessions(hooks,(agent,id,data)=>{
           if(!canReadSessions())return
           const detail=opts.private?undefined:sessionTitle(agent,id)
-          if(inbox.session(agent,id,data,Date.now(),detail))render()
+          if(inbox.session(agent,id,data,Date.now(),detail)){
+            if(data.live==='done')void refreshNote({provider:agent,id})
+            render()
+          }
         },signals)
       }catch{notice='无法读取会话状态'}
     }else{
@@ -171,7 +189,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
   }
   async function action(key,id){
     if(key==='settings')return open({page:'settings'})
-    if(key==='configure'&&['claude','codex'].includes(id))return open({page:'harness-sessions',agent:id})
+    if(key==='configure'&&['claude','codex','antigravity'].includes(id))return open({page:'harness-sessions',agent:id})
     if(key==='mute')return change('mute',opts.mutedUntil<=Date.now())
     if(key==='disable')return change('enabled',false)
     if(key==='clear')inbox.remove(x=>!['working','review','waiting'].includes(x.status))
@@ -211,7 +229,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
       syncTimes.set(project,stamp)
     }
   }
-  return {state,init,change,post,session,action,git,
+  return {state,init,change,post,session,action,git,refreshNote,
     window:()=>pet,
     event(id,label,data){if(opts.enabled&&inbox.plugin(id,label,data))render()},
     tasks(id,items){
