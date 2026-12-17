@@ -47,6 +47,7 @@ export default function Console({s,run}){
  }
  const tab=cache.current.get(msg.id)
  if(!tab)return
+ if(msg.focus){pick(msg.id);return}
  const data=msg.data??'\r\n\x1b[90m[已退出 · '+msg.exit+']\x1b[0m\r\n'
  if(tab.write)tab.write(data);else tab.queue.push(data)
  if(msg.exit!=null){tab.done=true;render([...cache.current.values()])}

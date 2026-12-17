@@ -47,11 +47,16 @@ def build(src, dist):
                   entries={mode: {'runtime': 'node', 'file': 'cli.cjs', 'args': [mode]} for mode in ('tui', 'cli')},
                   contributes={'label': meta['label'], 'commands': ['tui', 'help']},
                   native={'file': name + '.exe', 'sha256': hashlib.sha256(binary).hexdigest()})
+    alerts = meta.get('credentialAlerts')
+    if alerts:
+        bundle['contributes'].update(background=True, events=['assistant'])
     files = {'plugin.json': json.dumps(bundle, indent=2, ensure_ascii=False).encode(),
              'guide.json': json.dumps(meta, ensure_ascii=False).encode(),
              'icon.svg': icon.encode(), name + '.exe': binary, 'LICENSE': (src / 'LICENSE').read_bytes()}
     for file in ('cli.cjs', 'backend.cjs', 'index.html', 'guide.js', 'style.css'):
         files[file] = (assets / file).read_text(encoding='utf-8').encode()
+    if alerts:
+        files['alerts.cjs'] = (assets / 'alerts.cjs').read_text(encoding='utf-8').encode()
     path = dist / (name + '-plugin.zip')
     with zipfile.ZipFile(path, 'w') as archive:
         for file, data in sorted(files.items()):
