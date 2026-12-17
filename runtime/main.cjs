@@ -76,7 +76,7 @@ const entries=require('./entries.cjs')
 const {locals}=require('./local.cjs')
 const {Terminals}=require('./terminals.cjs')
 const terminals=new Terminals(msg=>{if(win&&!win.isDestroyed())win.webContents.send('terminal',msg)})
-let control,pet
+let control,pet,quick
 function launchers(){
   if(!desk)return []
   const result=[]
@@ -164,8 +164,45 @@ function snapshot(){
 }
 function notify(){
   if(win && !win.isDestroyed()) win.webContents.send('state',snapshot())
+  quick?.refresh()
 }
 function show(){win.show();win.focus()}
+function quickState(){
+  const tools=catalog.filter(t=>installed[t.id]?.enabled).map(t=>({id:t.id,label:t.contributes?.label||t.name,description:t.description,
+    art:iconFor(t.id,installed[t.id]),error:errors.has(t.id)}))
+  const session=catalog.find(t=>installed[t.id]?.enabled && !installed[t.id].web && t.contributes?.provides==='session')
+  const sessions=(session?live.get(session.id)?.preview||[]:[]).slice(0,5).map(s=>({tool:session.id,id:s.id,title:s.title,agent:s.agent,updatedAt:s.updatedAt}))
+  const repos=(gitState.repos||[]).map(repo=>({id:repo.path,name:path.basename(repo.path),
+    status:require('./tray-status.cjs').describeSync(gitState.jobs?.[repo.path]||{}),running:!!gitState.jobs?.[repo.path]?.running}))
+  return {version:pkg.version,tools,sessions,repos,running:jobs().filter(j=>j.running).length,alerts:(pet?.state().items||[]).slice(0,5)}
+}
+async function quickAction(action,id,extra){
+  if(quitting||installing)throw Error('应用正在退出或更新。')
+  if(action==='show'){show();return}
+  if(action==='settings'){await select('settings');show();return}
+  if(action==='alert'){
+    if(!pet?.state().items.some(item=>item.id===id))throw Error('提醒已更新，请重试。')
+    return pet.action('open',id)
+  }
+  if(action==='repo'){
+    const git=catalog.find(t=>installed[t.id]?.enabled&&!installed[t.id].web&&t.contributes?.provides==='git')
+    if(!git || !(gitState.repos||[]).some(repo=>repo.path===id))throw Error('仓库已变化，请重试。')
+    await select(git.id);contextFor(git.id,{project:id});show();return
+  }
+  const tool=catalog.find(t=>t.id===id&&installed[id]?.enabled)
+  if(!tool)throw Error('插件已停用或卸载。')
+  if(action==='session'){
+    const item=(live.get(id)?.preview||[]).find(s=>s.id===extra?.id && s.agent===extra?.agent)
+    if(tool.contributes?.provides!=='session'||!item)throw Error('会话已变化，请重试。')
+    await select(id);contextFor(id,{id:item.id,agent:item.agent,fromTray:true});show();return
+  }
+  if(action==='tool'){
+    if(tool.nativeTui&&!installed[id].web)await openTerminal(id,settings.project,[],true)
+    else await select(id)
+    show();return
+  }
+  throw Error('无效操作。')
+}
 function trayMenu(){
   const tools=catalog.filter(row=>installed[row.id]?.enabled && !installed[row.id].web).map(row=>{
     if(row.contributes?.provides!=='session')return row
@@ -204,6 +241,7 @@ function trayMenu(){
 function refreshTray(){
   if(!tray)return
   tray.setToolTip(pkg.productName)
+  quick?.refresh()
   if(process.platform!=='win32')tray.setContextMenu(trayMenu())
 }
 function layout(){
@@ -778,10 +816,13 @@ async function init(){
     })
     await pet.init()
   }
-  if(!smoke && (desk||pkg.name===scheduledId)){
+  if((!smoke||process.env.HD_TRAY_SMOKE==='1') && (desk||pkg.name===scheduledId)){
     tray=new Tray(path.join(__dirname,'../assets/icon.ico'))
-    tray.on('click',show)
-    if(process.platform==='win32')tray.on('right-click',()=>tray.popUpContextMenu(trayMenu()))
+    if(desk){
+      quick=require('./tray-quick.cjs').createQuickPanel({tray,state:quickState,action:quickAction,harden})
+      tray.on('click',()=>quick.toggle())
+    }else tray.on('click',show)
+    if(process.platform==='win32')tray.on('right-click',()=>{quick?.hide();tray.popUpContextMenu(trayMenu())})
     refreshTray()
   }
   await win.loadFile(path.join(__dirname,'../shell/index.html'))
@@ -812,6 +853,15 @@ async function init(){
   initUpdates()
   if(smoke){
     const labels=trayMenu().items.map(item=>item.label)
+    if(process.env.HD_TRAY_SMOKE==='1'){
+      if(!tray || !quick || !tray.listenerCount('right-click'))throw Error('托盘入口不可用')
+      tray.emit('click')
+      for(let i=0;i<100&&!quick.window()?.isVisible();i++)await delay(50)
+      if(!quick.window()?.isVisible())throw Error('快捷面板未显示')
+      for(let i=0;i<100&&!await quick.window().webContents.executeJavaScript("document.querySelector('#status')?.textContent");i++)await delay(50)
+      if(!await quick.window().webContents.executeJavaScript("document.querySelector('#status')?.textContent.includes('插件')"))throw Error('快捷面板未加载')
+      quick.hide()
+    }
     if(!labels.includes('设置') || !labels.includes('退出 '+pkg.productName))throw Error('托盘菜单不完整')
     if(builtins.some(x=>x.contributes?.provides==='session' && x.methods?.includes('list-view')) && !labels.includes('会话 · 最近更新'))throw Error('托盘缺少会话视图')
     if(testingStartup)await require('./smoke.cjs').checkBackground({win,live,host,pet,terminals})
@@ -842,6 +892,7 @@ else {
       approved('退出 Harness Desk？','所有活动终端将关闭。').then(async ok=>{if(ok){quitting=true;await terminals.shutdown();app.quit()}})
       return
     }
+    quick?.dispose()
     pet?.dispose()
     control?.close()
     quitting=true
