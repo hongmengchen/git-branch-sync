@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.8.3",
+    "version": "1.9.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "4598ee2fd38abeab9671a6fe83e9eab96d74998fe4f8bbaca1f2168605ccbc82",
+    "sha256": "62dbb6c0836e57378ac5a0e2de5a3da6a9d2674ae9cb301e028a2b5eb63646f9",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -41,7 +41,11 @@
         "harness-change",
         "codex-hooks",
         "claude-hooks",
-        "session.check"
+        "session.check",
+        "notebook",
+        "antigravity-hooks",
+        "session.announced",
+        "session.reminder"
       ],
       "events": [
         "project"
@@ -57,14 +61,14 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 改进\r\n\r\n终端刷新项目和会话时保留已有内容，底部显示读取进度。刷新后尽量保留选中项和阅读位置。\r\n\r\n## 修复\r\n\r\n修复刷新时全屏闪烁的问题。读取失败时继续显示上次结果和错误提示，可按 r 重试。\r\n\r\n## 兼容性\r\n\r\n桌面界面、CLI 参数和已有配置保持兼容。"
+    "notes": "## 新增\r\n\r\n在 Codex、Claude Code 和 Antigravity 会话右侧记下决定、粘贴截图，或将回复摘到 Markdown 笔记。点击「回到原文」可查看当时的讨论。左栏可搜索笔记、汇总跨会话待办，勾选后同步更新原笔记。\r\n\r\n## 改进\r\n\r\n标题栏集中显示会话状态、分支和常用操作，侧栏支持调整宽度。Windows 独立版支持从兼容的 Skill Stats 打开指定会话。配合 Harness Desk v1.7.0，点击砚青的结束提醒可直接查看未完成事项。\r\n\r\n## 修复\r\n\r\n快速切换会话时保留编辑内容，短暂的文件占用会自动重试。发现其他窗口已修改笔记时提示保留草稿。\r\n\r\n## 兼容性\r\n\r\n笔记和图片在本机独立保存，归档或删除原会话不会移除笔记。Antigravity 状态 Hook 可在会话侧栏按需安装，需要支持主会话结束事件的版本。没有事件时仍可使用笔记和待办。"
   },
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "0.5.2",
+    "version": "0.5.3",
     "description": "本地技能使用趋势、关联会话和 SKILL.md 预览",
-    "sha256": "e5352a90da5567817c52d4d99ee64b8d3ddde2d1c8d977651244e8ccfd44f148",
+    "sha256": "d54f66e73a5d1fabf6ea6c5b0b0ff2b1ae26e147fc68c83dd03f40b78da48215",
     "builtin": true,
     "contributes": {
       "events": [
@@ -79,7 +83,7 @@
         "session"
       ]
     },
-    "notes": "## 改进\n\n终端刷新技能排行和使用记录时保留已有内容，底部显示读取进度。刷新后尽量保留选中项和阅读位置。\n\n## 修复\n\n修复刷新时全屏闪烁的问题。读取失败时继续显示上次结果和错误提示，可按 r 重试。\n\n## 兼容性\n\n桌面界面、CLI 参数和已有配置保持兼容。"
+    "notes": "## 新增\n\n技能列表可按使用次数或最近使用时间排序。Windows 独立版安装兼容的 Harness Sessions 后，可点击会话名称打开对应记录。\n\n## 兼容性\n\nHD 内的会话跳转需要启用会话插件。独立软件联动需要 Harness Sessions 1.8.4 或更新版本。"
   },
   {
     "id": "argo-token",
