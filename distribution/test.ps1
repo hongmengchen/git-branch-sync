@@ -55,6 +55,10 @@ foreach($p in Get-ChildItem $Packages -Directory){
       # This also loads the bundled Markdown parser without touching real notes.
       node -e "const path=require('node:path'),root=process.argv[1],manifest=require(path.join(root,'plugin.json')); (async()=>{const h={}; await require(path.join(root,'electron/backend.cjs')).start({dir:path.join(process.cwd(),'backend-probe'),emit(){},handle:(name,fn)=>h[name]=fn}); if(manifest.methods.includes('notebook')){const note=await h.notebook(null,'get',{provider:'codex',id:'fixture'});if(note.body!==''||!Array.isArray(note.items))throw Error('Invalid fixture note')} if(manifest.methods.includes('antigravity-hooks')&&typeof require(path.join(root,'electron/antigravity-hook.cjs')).manage!=='function')throw Error('Missing Antigravity hook')})().catch(e=>{console.error(e);process.exitCode=1})" $module
       if($LASTEXITCODE){throw 'Session backend or notebook failed to start from npm package'}
+      if([version]($m.version -split '-')[0] -ge [version]'1.10.1'){
+        $notices=Join-Path $module 'third-party-licenses'
+        if(!(Test-Path $notices) -or !(Get-ChildItem -LiteralPath $notices -Filter 'parser--unified--*.txt')){throw 'Markdown parser licenses missing from npm package'}
+      }
     }
     if($p.Name -eq 'hd-sdk'){
       node -e "const x=require('@hongmengchen/hd-sdk');if(x.defineTerminal({id:'local-test',name:'Git',command:'git'}).protocol!==1)process.exit(1)"

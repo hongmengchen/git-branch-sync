@@ -66,6 +66,10 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  if(identity.methods?.includes('notebook')){
    copy(base,'electron/notebook.cjs')
    copy(base,'electron/note-markdown.mjs')
+   const notices=path.join(base,'third-party-licenses')
+   if(fs.existsSync(notices))for(const file of fs.readdirSync(notices)){
+     if(/^parser--[a-zA-Z0-9._-]+\.txt$/.test(file))copy(base,'third-party-licenses/'+file)
+   }
  }
  // Keep retries of pre-1.3 packages byte-identical.
  if(fs.existsSync(path.join(base,'electron/codex-index.cjs'))){
