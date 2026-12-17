@@ -84,9 +84,9 @@
   {
     "id": "argo-token",
     "name": "Argo Token",
-    "version": "0.2.3",
+    "version": "0.2.4",
     "description": "管理 Argo CD 服务器和只读凭据",
-    "sha256": "1867920f4a05c76722c2d2e08c64c8088827d9146ce875387053a7bf894e1266",
+    "sha256": "2f8eadf68ea5a0284d60f09a4f43d6150c1f31679068e77db4a0036fd676b4d8",
     "builtin": false,
     "nativeTui": true,
     "contributes": {
@@ -94,16 +94,20 @@
       "commands": [
         "tui",
         "help"
+      ],
+      "background": true,
+      "events": [
+        "assistant"
       ]
     },
-    "notes": "## 改进\n\n保存配置或验证连接时保留原来的表单。进度显示在底部，令牌输入继续以掩码显示。\n\n## 兼容性\n\n保留现有验证、保存和退出方式。"
+    "notes": "## 新增\n\n在 Harness Desk 中启用插件后，后台自动检查 Argo CD 凭据的到期时间和登录状态。打开砚青即可接收提醒，点击消息可进入 Argo Token。\n\n## 改进\n\n区分凭据被拒、权限不足与网络故障。默认配置变化后自动复核，问题解除后撤回提醒。独立命令 `argo-token alerts --json` 可输出脱敏时间和状态。\n\n## 兼容性\n\n建议配合 Harness Desk v1.6.4 使用，支持直接打开或切回终端。在线检查仅使用 HTTPS，不跟随重定向。后台不会修改凭据或 shell 配置。未声明到期时间的令牌无法提前预警。"
   },
   {
     "id": "kube-token",
     "name": "Kube Token",
-    "version": "0.9.4",
+    "version": "0.9.5",
     "description": "管理本地 kubeconfig 凭据",
-    "sha256": "8a77f33e6b896ac1a3ebd6885983b903de0c35b89a538395cd0cd0e12541650c",
+    "sha256": "84b41daa25b03385ab10c6e1fe0fe9a059c95d28614d20b9cee8063741336d0b",
     "builtin": false,
     "nativeTui": true,
     "contributes": {
@@ -111,9 +115,13 @@
       "commands": [
         "tui",
         "help"
+      ],
+      "background": true,
+      "events": [
+        "assistant"
       ]
     },
-    "notes": "## 改进\n\n从 Vault 获取凭据或写入配置时，保留用户和配置文件列表，在底部显示当前步骤。等待 Vault 时可查看耗时并按 Esc 取消。\n\n## 兼容性\n\n不再在操作结束后持续刷新等待动画。认证和凭据写入流程保持不变。"
+    "notes": "## 新增\n\n在 Harness Desk 中启用插件后，后台检查 Kubernetes 内联令牌。砚青分别提醒当前凭据和其他配置的到期情况。点击消息可进入 Kube Token。\n\n## 改进\n\n默认配置变更后自动复核，认证被拒和连接异常分开显示。独立命令 `kube-token alerts --json` 可输出脱敏时间和状态。\n\n## 兼容性\n\n建议配合 Harness Desk v1.6.4 使用，支持直接打开或切回终端。仅在线核实默认文件当前上下文对应的可信 HTTPS 集群，其他内联凭据仅在本地检查到期时间。后台不会执行外部认证、登录 Vault 或自动换新。"
   },
   {
     "id": "npm-token",
