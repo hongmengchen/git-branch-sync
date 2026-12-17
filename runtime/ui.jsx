@@ -18,6 +18,7 @@ function Icon({id,tool}){
 function App(){
   const [s,set]=useState()
   const [menu,setMenu]=useState(null)
+  const [menuUp,setMenuUp]=useState(false)
   useEffect(()=>{
     const dismiss=e=>{if(e.key==='Escape'||e.type==='pointerdown'&&!e.target.closest('.options'))setMenu(null)}
     document.addEventListener('keydown',dismiss)
@@ -52,7 +53,7 @@ function App(){
   return <div className={desk?'desk':'solo'}>
     {desk?<nav><img className="product" src={logo} title={s.name} alt={s.name}/><hr/>{enabled.map(t=>nav(t.id,t.name))}{nav("terminal")}<div className="space"/>{nav('plugins')}{nav('settings')}</nav>:
       <header><img src={logo} width="22" alt=""/><strong>{s.name}</strong><div className="space"/><button onClick={()=>run('select',current?'settings':tools[0].id)}><Settings2 size={16}/>{current?'设置':'返回工具'}</button></header>}
-    <main>
+    <main className={center?'plugin-center':undefined}>
       {desk&&current&&<div className="desk-bar">
         <button className="directory" title={s.project} onClick={()=>run('project')}><FolderOpen size={14}/> {s.project||'选择项目'}</button>
         {s.project&&<button onClick={()=>run('project','clear')}>全部</button>}
@@ -67,28 +68,36 @@ function App(){
           {s.catalogError?<span role="alert">{s.catalogError}</span>:<span role="status">{s.checkingCatalog?'正在刷新目录…':s.catalogChecked?'上次检查 · '+time(s.catalogChecked):'启动时自动检查官方目录'}</span>}
         </div>
         <div className="tabs">{['plugins','discover'].map((id,i)=><button key={id} aria-pressed={active===id} disabled={!!working} onClick={async()=>{await run('select',id);if(i)run('discover')}}>{i?'发现':'已安装'}</button>)}</div>
+        <div className="plugin-scroll" role="region" aria-label="插件列表" tabIndex={0}>
         {tools.filter(t=>active==='discover'||t.current).map(t=><section key={t.id}>
           <b className="app-icon"><Icon id={t.id} tool={t}/></b><div className="text"><strong>{t.name}</strong> <code className="version">v{t.current||t.version}{t.newer?' → v'+t.version:''}</code>
           <div className="progress-slot">{t.progress?<Progress {...t.progress} label={t.name+' 更新进度'}/>:<p>{t.description}</p>}</div>
           {t.newer&&<ReleaseNotes notes={typeof t.notes==='string'?t.notes:''} open={t.web?null:()=>run('release',t.id,t.version)}/>}
           {t.web&&<p>受限网页 · {t.source.kind==='git'?t.source.repo:t.source.package}</p>}
           {t.web&&t.permissions?.includes('clipboard.write')&&<button className="grant" disabled={pluginBusy} onClick={()=>run('permission',t.id)}>{t.grants?.length?'撤销剪贴板权限':'授权写入剪贴板'}</button>}{t.error&&<p role="alert">{t.error}</p>}</div>
+          <div className="plugin-controls">
           {t.current&&<small>{t.locked?'版本已锁定 · ':''}{t.error?'启动异常':t.enabled?'已启用':'已停用'}</small>}
           {(!t.current||t.newer&&!t.locked)&&<button disabled={pluginBusy} className="primary update-action" onClick={()=>run('install',t.id)}>{s.pluginJob===t.id?'处理中':t.progress?.phase==='error'?'重试':t.current?'更新':'安装'}</button>}
           {t.current&&<>
             <label><input type="checkbox" role="switch" checked={t.enabled} disabled={pluginBusy} aria-label={'启用 '+t.name}
               onChange={()=>run(t.enabled?'disable':'enable',t.id)}/></label>
             <div className="options">
-              <button disabled={pluginBusy} aria-label={t.name+' 更多操作'} aria-expanded={menu===t.id} onClick={()=>setMenu(menu===t.id?null:t.id)}><Ellipsis size={18}/></button>
-              {menu===t.id&&<div className="popup">
+              <button disabled={pluginBusy} aria-label={t.name+' 更多操作'} aria-expanded={menu===t.id} onClick={e=>{
+                const button=e.currentTarget.getBoundingClientRect(), list=e.currentTarget.closest('.plugin-scroll').getBoundingClientRect()
+                setMenuUp(list.bottom-button.bottom<105&&button.top-list.top>105)
+                setMenu(menu===t.id?null:t.id)
+              }}><Ellipsis size={18}/></button>
+              {menu===t.id&&<div className={'popup'+(menuUp?' above':'')}>
                 <button disabled={!!working} onClick={()=>run('lock',t.id)}>{t.locked?'解除锁定':'锁定当前版本'}</button>
                 <button disabled={!!working} onClick={()=>confirm('卸载 '+t.name+'？保留工具配置和本地数据。')&&run('remove',t.id)}>卸载插件</button>
               </div>}
             </div>
           </>}
+          </div>
         </section>)}
         {active==='plugins'&&!tools.some(t=>t.current)&&<p>还没有安装插件，请前往「发现」添加工具。</p>}
         <p>{settings.updates.autoPlugins?'官方插件将在托盘空闲时升级，已锁定和第三方插件除外。':'自动升级已关闭，可在设置中开启。'}</p>
+        </div>
       </article>}
       {active==='settings'&&<article>
         <h1>设置</h1><h2>个性化</h2>

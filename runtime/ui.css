@@ -54,6 +54,7 @@ header button{padding:4px 10px;background:transparent;border:none}
 .options button,.grant{padding:7px 9px;border:0;background:none}
 .options button:hover,.options button[aria-expanded=true]{background:var(--raised)}
 .popup{position:absolute;right:0;top:calc(100% + 4px);padding:5px;width:144px;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px #0002;background:var(--base);z-index:3}
+.popup.above{top:auto;bottom:calc(100% + 4px)}
 .popup button{width:100%;justify-content:flex-start}
 .popup button:last-child{color:var(--warn)}
 .grant{padding:4px 0;color:var(--accent)}
