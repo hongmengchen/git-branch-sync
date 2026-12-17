@@ -1,0 +1,25 @@
+const {app,BrowserWindow,ipcMain}=require('electron')
+const assert=require('node:assert/strict'),path=require('node:path')
+const {setTimeout:delay}=require('node:timers/promises')
+app.disableHardwareAcceleration()
+const state={version:'1.0.0',running:1,tools:[{id:'git',label:'分支',description:'管理分支'},{id:'session',label:'会话'}],sessions:[{tool:'session',id:'one',agent:'codex',title:'<img src=x onerror=alert(1)>',updatedAt:Date.now()}],repos:[{id:'demo',name:'demo',status:'已同步至最新',running:true}],alerts:[{id:'note',source:'Codex',label:'等待确认'}]}
+let action
+ipcMain.handle('quick:state',()=>state)
+ipcMain.handle('quick:act',(_e,...args)=>{action=args})
+app.whenReady().then(async()=>{
+ const win=new BrowserWindow({width:390,height:550,show:false,webPreferences:{offscreen:true,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'../runtime/tray-quick-preload.cjs')}})
+ await win.loadFile(path.join(__dirname,'../runtime/tray-quick.html'))
+ const js=x=>win.webContents.executeJavaScript(x)
+ for(let i=0;i<50&&!(await js('document.querySelectorAll(".row").length'));i++)await delay(50)
+ assert.equal(await js('typeof require'),'undefined')
+ assert.equal(await js('document.querySelectorAll(".row").length'),4)
+ assert.equal(await js('document.querySelectorAll(".title img").length'),0)
+ await js("document.querySelector('[data-tab=sessions]').click()")
+ await js("document.querySelector('.row').click()")
+ for(let i=0;i<50&&!action;i++)await delay(10)
+ assert.deepEqual(action,['session','session',{id:'one',agent:'codex'}])
+ await js("document.querySelector('[data-tab=sync]').click()")
+ assert.equal(await js("document.querySelector('.title').textContent"),'demo')
+ if(process.env.HD_TRAY_PREVIEW){await js("document.querySelector('[data-tab=overview]').click()");await delay(300);require('node:fs').writeFileSync(process.env.HD_TRAY_PREVIEW,(await win.webContents.capturePage()).toPNG())}
+ win.destroy();app.exit(0)
+}).catch(e=>{console.error(e);app.exit(1)})

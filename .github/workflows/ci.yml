@@ -30,7 +30,11 @@ jobs:
       - run: npm test
       - run: npm run dist
       - run: node scripts/verify-update.cjs
-      - run: npm run smoke
+      - name: Smoke test including the Windows tray panel
+        run: |
+          $env:HD_TRAY_SMOKE = '1'
+          npm run smoke
+      - run: npm run test:tray
       - name: Current-user installation smoke test
         run: |
           $setup = (Get-Item release/*-Setup-*.exe).FullName
