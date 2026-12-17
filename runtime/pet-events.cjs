@@ -16,8 +16,9 @@ function labelFor(item){
 
 class Inbox {
   items=new Map()
+  constructor(allowed=()=>true){this.allowed=allowed}
   post(key,source,status,target,extra={}){
-    if(!priority.includes(status))return
+    if(!priority.includes(status)||!this.allowed(target.plugin||target.page))return
     const old=this.items.get(key)
     const at=extra.at??Date.now()
     const progress=percent(extra.progress)

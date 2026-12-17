@@ -3,7 +3,7 @@ import {ArrowUpRight, RotateCcw, FolderOpen} from 'lucide-react'
 import idle from '../assets/pet/idle.png'
 import './pet-settings.css'
 
-export default function PetSettings({pet:p,run}){
+export default function PetSettings({pet:p,run,tools=[]}){
   const set=(k,v)=>run('pet',k,v)
   const act=(k,id)=>run('pet-action',k,id)
   const toggle=(k,title)=><label key={k}>{title}<input type="checkbox" role="switch"
@@ -24,6 +24,13 @@ export default function PetSettings({pet:p,run}){
       </section>
       <section className="pet-switches">{toggle('fixed','固定位置')}{toggle('look','视线跟随')}{toggle('reduced','减少动画')}</section>
       <section className="pet-switches">{toggle('waiting','等待确认')}{toggle('failed','执行失败')}{toggle('completed','任务完成')}</section>
+      <div className="pet-plugins"><div className="pet-plugins-heading"><strong>插件提醒</strong><p>分别控制砚青接收哪些插件的消息。关闭后不会影响插件运行。</p></div>
+        {tools.filter(tool=>tool.current&&!tool.web).map(tool=><label key={tool.id} className="pet-plugin">
+          {tool.art&&<img src={tool.art} alt="" width="26" height="26"/>}<span className="pet-plugin-name"><strong title={tool.name}>{tool.name}</strong><small>{tool.enabled?'插件已启用':'插件已停用'}</small></span>
+          <input type="checkbox" role="switch" aria-label={'接收 '+tool.name+' 的提醒'} checked={p.pluginAlerts?.[tool.id]!==false}
+            onChange={event=>set('plugin-alert',{id:tool.id,enabled:event.target.checked})}/>
+        </label>)}
+      </div>
       <section>
         <div className="text"><strong>会话提醒</strong>
           <p>{p.sessions?'点击气泡打开对应会话。审批和回复仍在原应用中进行。':'请先安装并启用会话插件。'}</p>

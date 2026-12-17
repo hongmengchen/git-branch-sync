@@ -148,3 +148,21 @@ test('session notes decorate one terminal notice, never leak note bodies and res
     assert(!box.items.get(agent+':'+id).target.focusNote)
   }
 })
+
+test('plugin preferences suppress only the chosen source, including session and update events',()=>{
+  const disabled={'harness-sessions':false},box=new Inbox(id=>disabled[id]!==false)
+  const at=Date.now(),id=require('node:crypto').randomUUID()
+  box.session('codex',id,{live:'waiting',at},at)
+  box.plugin('harness-sessions','会话',{taskId:'fixture',status:'failed'})
+  box.plugin('kube-token','Kube',{taskId:'credential',status:'waiting'})
+  box.post('update','更新','done',{page:'plugins',plugin:'harness-sessions'})
+  box.post('app','应用更新','done',{page:'settings'})
+  assert.equal(box.items.has('codex:'+id),false)
+  assert.equal(box.items.has('tool:harness-sessions:fixture'),false)
+  assert.equal(box.items.has('update'),false)
+  assert.equal(box.items.has('tool:kube-token:credential'),true)
+  assert.equal(box.items.has('app'),true)
+  delete disabled['harness-sessions']
+  box.session('codex',id,{live:'waiting',at},at)
+  assert.equal(box.items.has('codex:'+id),true)
+})

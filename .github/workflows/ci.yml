@@ -35,6 +35,7 @@ jobs:
           $env:HD_TRAY_SMOKE = '1'
           npm run smoke
       - run: npm run test:tray
+      - run: npm run test:settings
       - name: Current-user installation smoke test
         run: |
           $setup = (Get-Item release/*-Setup-*.exe).FullName

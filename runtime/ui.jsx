@@ -19,6 +19,8 @@ function App(){
   const [s,set]=useState()
   const [menu,setMenu]=useState(null)
   const [menuUp,setMenuUp]=useState(false)
+  const [settingsPage,setSettingsPage]=useState('general')
+  useEffect(()=>window.host.settings?.(value=>{if(['general','personalization','updates'].includes(value))setSettingsPage(value)}),[])
   useEffect(()=>{
     const dismiss=e=>{if(e.key==='Escape'||e.type==='pointerdown'&&!e.target.closest('.options'))setMenu(null)}
     document.addEventListener('keydown',dismiss)
@@ -53,7 +55,7 @@ function App(){
   return <div className={desk?'desk':'solo'}>
     {desk?<nav><img className="product" src={logo} title={s.name} alt={s.name}/><hr/>{enabled.map(t=>nav(t.id,t.name))}{nav("terminal")}<div className="space"/>{nav('plugins')}{nav('settings')}</nav>:
       <header><img src={logo} width="22" alt=""/><strong>{s.name}</strong><div className="space"/><button onClick={()=>run('select',current?'settings':tools[0].id)}><Settings2 size={16}/>{current?'设置':'返回工具'}</button></header>}
-    <main className={center?'plugin-center':undefined}>
+    <main className={center?'plugin-center':active==='settings'?'settings-center':undefined}>
       {desk&&current&&<div className="desk-bar">
         <button className="directory" title={s.project} onClick={()=>run('project')}><FolderOpen size={14}/> {s.project||'选择项目'}</button>
         {s.project&&<button onClick={()=>run('project','clear')}>全部</button>}
@@ -99,23 +101,39 @@ function App(){
         <p>{settings.updates.autoPlugins?'官方插件将在托盘空闲时升级，已锁定和第三方插件除外。':'自动升级已关闭，可在设置中开启。'}</p>
         </div>
       </article>}
-      {active==='settings'&&<article>
-        <h1>设置</h1><h2>个性化</h2>
-        <section><strong>外观</strong><div className="space"/>
-          {[[Monitor,'system','跟随系统'],[Sun,'light','浅色'],[Moon,'dark','深色']].map(([C,key,label])=>
-            <button key={key} aria-pressed={settings.theme===key} onClick={()=>run('setting','theme',key)}><C size={16}/>{label}</button>)}</section>
-        {desk&&s.autoStart!=null&&<section>
-          <div><strong>开机自启</strong><p>登录 Windows 后在系统托盘启动，自动运行已启用的后台插件。</p></div>
-          <div className="space"/><label><input type="checkbox" role="switch" aria-label="开机自启" checked={s.autoStart}
-            disabled={!!s.working} onChange={e=>run('setting','autoStart',e.target.checked)}/></label>
-        </section>}
-        {desk&&s.pet&&<PetSettings pet={s.pet} run={run}/>}
-        <AppUpdates s={s} run={run}/>
+      {active==='settings'&&<article className="settings-page">
+        <h1>设置</h1>
+        <div className="settings-layout">
+          <div className="settings-tabs" role="tablist" aria-label="设置分类" aria-orientation="vertical">
+            {[["general","通用"],["personalization","个性化"],["updates","应用更新"]].map(([id,label],index,all)=><button key={id} type="button" role="tab" data-settings={id}
+              id={'settings-tab-'+id} aria-selected={settingsPage===id} aria-controls={'settings-panel-'+id} tabIndex={settingsPage===id?0:-1}
+              onClick={()=>setSettingsPage(id)} onKeyDown={event=>{let next=index;if(event.key==='ArrowDown')next=(index+1)%all.length;else if(event.key==='ArrowUp')next=(index+all.length-1)%all.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=all.length-1;else return;event.preventDefault();setSettingsPage(all[next][0]);event.currentTarget.parentElement.querySelector('[data-settings="'+all[next][0]+'"]')?.focus()}}>{label}</button>)}
+          </div>
+          <div className="settings-content">
+            <div role="tabpanel" id="settings-panel-general" aria-labelledby="settings-tab-general" hidden={settingsPage!=='general'} tabIndex={0}>
+              <h2>通用</h2>
+              {desk&&s.autoStart!=null&&<section><div><strong>开机自启</strong><p>登录 Windows 后在系统托盘启动，自动运行已启用的后台插件。</p></div>
+                <div className="space"/><label><input type="checkbox" role="switch" aria-label="开机自启" checked={s.autoStart}
+                  disabled={!!s.working} onChange={e=>run('setting','autoStart',e.target.checked)}/></label></section>}
+              {!desk&&<p>可在个性化与应用更新中调整设置。</p>}
+            </div>
+            <div role="tabpanel" id="settings-panel-personalization" aria-labelledby="settings-tab-personalization" hidden={settingsPage!=='personalization'} tabIndex={0}>
+              <h2>个性化</h2>
+              <section><strong>外观</strong><div className="space"/>
+                {[[Monitor,'system','跟随系统'],[Sun,'light','浅色'],[Moon,'dark','深色']].map(([C,key,label])=>
+                  <button key={key} aria-pressed={settings.theme===key} onClick={()=>run('setting','theme',key)}><C size={16}/>{label}</button>)}</section>
+              {desk&&s.pet&&<PetSettings pet={s.pet} tools={tools} run={run}/>}
+            </div>
+            <div role="tabpanel" id="settings-panel-updates" aria-labelledby="settings-tab-updates" hidden={settingsPage!=='updates'} tabIndex={0}>
+              <AppUpdates s={s} run={run}/>
+            </div>
+          </div>
+        </div>
       </article>}
       {!center&&active!=='linked'&&active!=='terminal'&&active!=='settings'&&<div className="empty"><Icon id={active}/>{current?.error||'正在加载…'}{current?.error&&<button onClick={()=>run('select',active)}>重试</button>}</div>}
       {error&&<button style={{position:'fixed',top:3,right:10,zIndex:100}} role='alert' onClick={()=>fail('')}>{error} ×</button>}
     </main>
-    <footer>{s.linked&&<button className="linked-task" onClick={()=>run('select','linked')}>关联清理 · {s.linked.busy?'进行中':s.linked.phase==='error'?'待核对':s.linked.text}</button>}<Check size={13}/>{desk?enabled.length+' 个插件已启用':s.name+'  v'+s.version}<div className="space"/><UpdateDock s={s} run={run}/>{enabled.some(t=>t.contributes?.schedule)&&s.running+' 个定时任务运行中'}</footer>
+    <footer>{s.linked&&<button className="linked-task" onClick={()=>run('select','linked')}>关联清理 · {s.linked.busy?'进行中':s.linked.phase==='error'?'待核对':s.linked.text}</button>}<Check size={13}/>{desk?enabled.length+' 个插件已启用':s.name+'  v'+s.version}<div className="space"/><UpdateDock s={s} run={(action,id,value)=>{if(action==='select'&&id==='settings')setSettingsPage('updates');return run(action,id,value)}}/>{enabled.some(t=>t.contributes?.schedule)&&s.running+' 个定时任务运行中'}</footer>
   </div>
 }
 createRoot(document.getElementById('root')).render(<App/>)

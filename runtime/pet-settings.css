@@ -8,3 +8,13 @@
 .pet-history button{width:100%;border:none;justify-content:start;text-align:left;min-height:36px}
 .pet-history span{flex:1;overflow:hidden;text-overflow:ellipsis}
 .pet-history strong{color:var(--ok)}
+
+.pet-plugins{padding:18px 0;border-bottom:1px solid var(--line)}
+.pet-plugins-heading{margin-bottom:10px}.pet-plugins-heading p{font-size:12px}
+.pet-plugin{display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 0;cursor:pointer}
+.pet-plugin+.pet-plugin{border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.pet-plugin img{flex:none;border-radius:6px}.pet-plugin-name{display:flex;flex:1 1 0%;min-width:0;flex-direction:column}
+.pet-plugin-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.pet-plugin-name small{margin:0;color:var(--muted)}
+.pet-plugin input{appearance:none;flex:none;width:32px;height:19px;border-radius:10px;background:var(--muted);padding:3px;margin:0;cursor:pointer}
+.pet-plugin input:checked{background:var(--accent)}.pet-plugin input:before{content:'';display:block;width:13px;height:13px;background:var(--base);border-radius:50%}.pet-plugin input:checked:before{transform:translateX(13px)}
+.pet-plugin input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}

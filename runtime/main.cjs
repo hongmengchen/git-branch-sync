@@ -51,7 +51,7 @@ function announce(page,body){
     const {Notification}=require('electron')
     if(!Notification.isSupported())return
     const notice=new Notification({title:'Harness Desk · 更新可用',body:body.slice(0,180)+'\n点击查看版本说明',silent:true})
-    notice.once('click',()=>{if(!quitting&&!win.isDestroyed()){show();select(page).catch(()=>{})}})
+    notice.once('click',()=>{if(!quitting&&!win.isDestroyed()){show();select(page).then(()=>{if(page==='settings')win.webContents.send('settings-section','updates')}).catch(()=>{})}})
     notice.show()
   }catch{} // Notifications may be disabled. The tray menu retains the preview.
 }
@@ -63,7 +63,7 @@ const participants={session:'harness-sessions',git:'git-branch-manager'}
 function participant(id){return Object.keys(participants).find(role=>participants[role]===id)}
 const linked=require('./linked.cjs').createLinked({notify(){
   const status={scan:'review',protected:'waiting',ready:'waiting',error:'failed',running:'working',done:'success'}[linked.state?.phase]
-  if(status)pet?.post('linked','关联清理',status,{page:'linked'})
+  if(status)pet?.post('linked','关联清理',status,{page:'linked',plugin:'git-branch-manager'})
   notify()
 },call:async(role,method,...args)=>{
   const id=participants[role],tool=live.get(id)
@@ -220,6 +220,7 @@ function trayMenu(){
     show()
     try {
       await select(id)
+      if(id==='settings'&&view==='updates')win.webContents.send('settings-section','updates')
       const tool=live.get(id)
       if(!tool || active!==id || tool.manifest.contributes?.provides!=='session')return
       const wc=tool.view.webContents
@@ -235,7 +236,7 @@ function trayMenu(){
     click:()=>host('pet','enabled',!pet.state().enabled).catch(()=>show())})
   if(catalog.some(t=>autoCandidate(t,installed[t.id])))
     rows.splice(1,0,{label:'查看插件更新说明',click:()=>open('plugins')})
-  if(availableVersion)rows.splice(1,0,{label:'查看应用更新说明 · v'+availableVersion,click:()=>open('settings')})
+  if(availableVersion)rows.splice(1,0,{label:'查看应用更新说明 · v'+availableVersion,click:()=>open('settings','updates')})
   return Menu.buildFromTemplate(rows)
 }
 function refreshTray(){
@@ -506,7 +507,7 @@ async function manage(action,id,automatic=false){
 function pluginStatus(id,phase,text,transfer=null){
   pluginProgress.set(id,{phase,text,transfer,at:Date.now()})
   const status={error:'failed',done:'success',waiting:'done',verifying:'review'}[phase]||'working'
-  pet?.post('plugin:'+id,'插件更新',status,{page:'plugins'},{detail:id,progress:transfer?.percent})
+  pet?.post('plugin:'+id,'插件更新',status,{page:'plugins',plugin:id},{detail:id,progress:transfer?.percent})
   notify()
 }
 async function refreshCatalog(includeCommunity){
@@ -784,6 +785,7 @@ async function init(){
   if(desk){
     pet=require('./pet.cjs').createPet({root:config,cache,read,save,notify,win,smoke,harden,
       canReadSessions:()=>installed[participants.session]?.enabled&&!installed[participants.session].web,
+      canConfigurePlugin:id=>!!installed[id]?.version&&!installed[id].web,
       announced:(provider,id,revision)=>{
         const tool=live.get(participants.session)
         if(tool?.manifest.methods?.includes('session.announced'))return tool.service?.call('session.announced',provider,id,revision)
@@ -797,7 +799,7 @@ async function init(){
         if(tool?.manifest.methods?.includes('session.signals'))return tool.service?.call('session.signals',since)
       },
       sessionTitle:(agent,id)=>live.get(participants.session)?.preview?.find(s=>s.agent===agent&&s.id===id)?.title?.slice(0,80),
-      open:async({page,session,agent,project,pluginAlert,focusNote})=>{
+      open:async({page,session,agent,project,pluginAlert,focusNote,section})=>{
         if(quitting||installing)return
         if(!smoke)show()
         if(!pinned.has(page)&&!installed[page]?.enabled)return select('plugins')
@@ -807,6 +809,7 @@ async function init(){
           return openTerminal(page,'',[],true)
         }
         await select(page)
+        if(page==='settings'&&section==='personalization')win.webContents.send('settings-section',section)
         if(agent){
           if(!live.get(page)?.service)throw Error('会话插件尚未就绪')
           contextFor(page,{agent,id:session,fromTray:true,fromPet:true,...(focusNote && {focusNote:true})})
