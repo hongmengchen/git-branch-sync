@@ -2,9 +2,9 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "1.4.4",
+    "version": "1.5.0",
     "description": "分支、同步和工作区变更",
-    "sha256": "e1c58e3fbce970776e51c1a4afdce4f02d58095985ec74b9a4994b50a18f9353",
+    "sha256": "16fd0e9788b91dfa27ba9135183f2c8202e6ed0e277d21e4a08b740f917e0f5d",
     "builtin": true,
     "contributes": {
       "label": "分支",
@@ -22,7 +22,7 @@
       "links": [],
       "linkedCleanup": 1
     },
-    "notes": "## 修复\r\n\r\n修复已合入默认分支但领先上游的本地分支无法清理的问题。审查时说明上游差异，执行前再次核实远端、合并状态和工作树。\r\n\r\n## 改进\r\n\r\n清理分支时同时移除该分支的本地 Git 配置。配置被其他操作占用时保留分支并提示重试。\r\n\r\n## 兼容性\r\n\r\n默认保留远端分支。远端引用或工作区发生变化时，需重新审查。使用符号链接的 Git 配置需手动处理。"
+    "notes": "## 新增\r\n\r\n在仓库的「合并请求」页面查看 GitHub PR 和 GitLab MR，按远程区分，筛选进行中、已合并、已关闭或全部，并在浏览器打开原始请求。\r\n\r\n## 改进\r\n\r\n支持读取多页结果和自建 GitLab 的多级项目。不同远程的查询结果分别展示，认证、权限或网络异常不会影响其他远程。\r\n\r\n## 兼容性\r\n\r\n查询使用本机 GitHub CLI 或 GitLab CLI 的现有登录状态，只读取信息，不执行合并或关闭操作。GitHub Enterprise 和其他托管平台暂未识别。"
   },
   {
     "id": "harness-sessions",
