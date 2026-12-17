@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.13.0",
+    "version": "1.13.1",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "2728d32cbaa4319a45bff8bb9da5dcf64cb18a63cf8b8c242527ca945585e827",
+    "sha256": "969110fe9d7203307fceba5b0b4aca1d4ff42a7e2ce88b2f7a8ae0962d209206",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -62,7 +62,7 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 新增\r\n\r\n笔记阅读状态下可按 Ctrl + Enter 进入编辑，再次按下可返回阅读；Ctrl + S 仍可立即保存。\r\n\r\n## 改进\r\n\r\n待办块右上角直接显示自动排序的设置，悬停时突出当前任务块，点击设置可切换跟随全局、开启或关闭。\r\n\r\n勾选触发排序时，任务以轻微位移动画呈现；启用系统减少动态效果时不会播放动画。\r\n\r\n笔记编辑和阅读视图统一正文基础样式，切换时按滚动比例恢复阅读位置。复杂排版或长笔记可能仍有少量位置偏移。\r\n\r\n## 兼容性\r\n\r\n现有 Markdown 笔记、待办块设置和排序规则保持兼容，独立应用与 Harness Desk 插件均可使用。"
+    "notes": "## 新增\r\n\r\n选择会话后，可在会话工具内按 F6 或 Shift + F6 在会话列表、正文和笔记间切换焦点；笔记关闭时会自动打开。\r\n\r\n## 修复\r\n\r\n焦点在会话正文时按 Ctrl + Enter 可直接打开笔记并进入编辑。笔记阅读与编辑之间切换时会正确保留键盘焦点，方便连续使用快捷键。\r\n\r\n## 兼容性\r\n\r\n快捷键仅在会话工具视图内生效，搜索等输入控件保留原有按键行为，也不会拦截 HD 终端。若焦点在 HD 导航栏或其他工具，请先进入会话工具。"
   },
   {
     "id": "skill-stats",
