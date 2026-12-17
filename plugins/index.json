@@ -2,9 +2,9 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "1.4.3",
+    "version": "1.4.4",
     "description": "分支、同步和工作区变更",
-    "sha256": "dddf8d064cc4eed33d3080dac01a61011425e1f4e0bb703e22f225e991a1e4c0",
+    "sha256": "e1c58e3fbce970776e51c1a4afdce4f02d58095985ec74b9a4994b50a18f9353",
     "builtin": true,
     "contributes": {
       "label": "分支",
@@ -22,7 +22,7 @@
       "links": [],
       "linkedCleanup": 1
     },
-    "notes": "## 改进\r\n\r\n终端刷新仓库和分支时保留已有内容，底部显示读取进度。刷新后尽量保留选中项和阅读位置。\r\n\r\n## 修复\r\n\r\n修复刷新时全屏闪烁的问题。读取失败时继续显示上次结果和错误提示，可按 r 重试。\r\n\r\n## 兼容性\r\n\r\n桌面界面、CLI 参数和已有配置保持兼容。"
+    "notes": "## 修复\r\n\r\n修复已合入默认分支但领先上游的本地分支无法清理的问题。审查时说明上游差异，执行前再次核实远端、合并状态和工作树。\r\n\r\n## 改进\r\n\r\n清理分支时同时移除该分支的本地 Git 配置。配置被其他操作占用时保留分支并提示重试。\r\n\r\n## 兼容性\r\n\r\n默认保留远端分支。远端引用或工作区发生变化时，需重新审查。使用符号链接的 Git 配置需手动处理。"
   },
   {
     "id": "harness-sessions",
