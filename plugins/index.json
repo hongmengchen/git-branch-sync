@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.20.0",
+    "version": "1.20.1",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "267a3c574eb9f0c5cab2a6beaf2815b5ca921b586fd56c53bb3ce0fe967a235c",
+    "sha256": "de2a44c543285e1348b4c1802c7506090f1a5b6849281f2a07c5570d636a8258",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -63,7 +63,7 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 新增\r\n\r\n新增 Harness 统计视图，集中查看 Codex、Claude Code 和 Antigravity 的会话数量、可识别的处理中与等待操作状态，以及未完成笔记待办；可从统计卡片打开对应会话。\r\n\r\n## 改进\r\n\r\n按会话去重，区分状态未知和来源不可用；共享笔记的待办只计一次，统计刷新失败时保留上次结果并提示。\r\n\r\n## 兼容性\r\n\r\n运行状态依赖本机进程或近期 Hook 信号，可能不完整或延迟，不代表子任务数量；Antigravity 当前无法可靠识别运行中状态。独立应用和 Harness Desk 插件均可使用统计视图。"
+    "notes": "## 修复\r\n\r\n修复会话左侧栏较窄时，项目、最近更新和统计视图按钮的图标同时消失的问题。窄栏下仍可通过图标切换视图。\r\n\r\n## 兼容性\r\n\r\n独立应用和 Harness Desk 插件均适用，保留已有的侧栏宽度设置。"
   },
   {
     "id": "skill-stats",
