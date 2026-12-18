@@ -67,9 +67,9 @@
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "0.6.0",
-    "description": "本地技能使用趋势、关联会话和 SKILL.md 预览",
-    "sha256": "78d1bdd37c659bdcbc608d454776d5962f19af6565cd981c49779ea1ce18e877",
+    "version": "0.7.0",
+    "description": "本地技能使用趋势、技能库与安装来源、关联会话和 SKILL.md 预览",
+    "sha256": "4b985661c5ae6be0a4f85ec8aeecaa188989ff292af00c24347f33251534dde8",
     "builtin": true,
     "contributes": {
       "events": [
@@ -77,14 +77,15 @@
       ],
       "commands": [
         "tui",
-        "help"
+        "help",
+        "inventory"
       ],
       "provides": "skills",
       "links": [
         "session"
       ]
     },
-    "notes": "## 新增\n\n技能文件面板可切换 Markdown 预览和源码，支持标题、列表、表格、待办及技能目录内的常见图片。\n\n可复制已加载的 Markdown 源码，也可单独复制预览中的代码块。\n\n## 兼容性\n\n文件预览仍最多加载 256 KiB；文件超出时会提示复制范围。为避免自动访问外部资源，外部图片以文字占位，链接仅供查看。复制仅在点击按钮时使用剪贴板，独立版与 Harness Desk 插件均支持。"
+    "notes": "## 新增\n\n新增只读技能库。未使用过的技能也能查找，可按原名、安装名、仓库、Agent、项目和管理工具筛选。详情展示维护位置、安装来源、更新工具及判断依据。\n\n识别多入口共用的安装、重叠副本、同名多来源、别名和待拉取状态。检查套件引用是否缺失或指向其他来源，支持并排查看 SKILL.md 和比较脚本、参考文件等目录差异。\n\n命令行新增 `skill-stats inventory --json`，支持 `--project` 和 `--issues`。导出隐藏本机路径与仓库地址，仍包含常规技能名。\n\n## 改进\n\n使用排行可直接定位到技能库。同名记录无法唯一归属时显示提示，保留原有计数规则。技能库复用 Markdown 预览、源码切换和复制功能。\n\n## 兼容性\n\nWindows x64 独立版和 Harness Desk 插件共用扫描设置。升级后仍默认打开使用排行，无需迁移。可在设置中添加项目和维护仓库。扫描仅核对本机文件和安装记录，不执行安装、同步或远程更新。"
   },
   {
     "id": "argo-token",
