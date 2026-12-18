@@ -4,10 +4,10 @@ const {BrowserWindow,screen,ipcMain,dialog,powerMonitor,shell}=require('electron
 const {Inbox,watchSessions}=require('./pet-events.cjs')
 const {loadPack}=require('./pet-pack.cjs')
 const defaults={enabled:false,size:112,look:true,fixed:false,reduced:false,private:true,
-  waiting:true,failed:true,completed:true,mutedUntil:0}
+  waiting:true,failed:true,completed:true,mutedUntil:0,awareness:false,codexDebug:false}
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
 
-exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,signals,reminder,announced,sessionTitle,harden,canConfigurePlugin=()=>false})=>{
+exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,signals,reminder,announced,sessionTitle,harden,contextSearch,contextSummary,selectedSession,canConfigurePlugin=()=>false})=>{
   const prefs=path.join(root,'assistant','settings.json')
   const builtin=path.join(__dirname,'../assets/pet/manifest.json')
   const folder=path.join(cache,'assistants')
@@ -28,7 +28,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
   const inbox=new Inbox(id=>opts.pluginAlerts[id]!==false)
   const syncTimes=new Map()
   const began=Date.now()
-  let pet,pack,cleanupWatch,timer,locked=false,drag,ready=false,notice='',last='',ignored
+  let pet,pack,cleanupWatch,timer,context,locked=false,drag,ready=false,notice='',last='',ignored,testWindow=null
   function load(){
     try{
       if(/^[a-f0-9]{64}$/.test(opts.custom)){
@@ -40,7 +40,11 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     return loadPack(builtin)
   }
   function state(){
-    return {...opts,sessions:!!canReadSessions(),name:pack?.name||opts.name||'砚青',notice,items:opts.enabled?inbox.view(opts):[]}
+    const view=context?.view(opts.private)
+    const target=context?.target()
+    const signal=target&&inbox.items.get(target.agent+':'+target.session)
+    if(view?.match)view.match.live=signal&&Date.now()-signal.at<15*60*1000?signal.status:'unknown'
+    return {...opts,sessions:!!canReadSessions(),name:pack?.name||opts.name||'砚青',notice,context:view||null,items:opts.enabled?inbox.view(opts):[]}
   }
   function render(force=false){
     if(!ready||!pet||pet.isDestroyed())return
@@ -54,6 +58,8 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
   }
   function post(...args){if(opts.enabled && inbox.post(...args))render()}
   async function refreshNote({provider,id},update=false){
+    const target=context?.target()
+    if(target?.agent===provider&&target.session===id)void context.refresh()
     const key=provider+':'+id, item=inbox.items.get(key)
     if(item?.status!=='done'||(update&&!item.target.focusNote))return
     const seq=item.check=(item.check||0)+1
@@ -86,6 +92,24 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
       render()
     }
   }
+  function setupContext(){
+    context?.stop();context=null
+    if(!opts.enabled||!opts.awareness)return
+    const {createContext}=require('./pet-context.cjs')
+    context=createContext({
+      readWindow:()=>{
+        if(smoke)return testWindow
+        if(process.platform!=='win32')throw Error('unsupported')
+        return require('@cycatz/wininfo').active()
+      },
+      search:(query,provider)=>contextSearch(query,provider),
+      summary:(provider,id)=>contextSummary(provider,id),
+      selected:()=>selectedSession(),
+      debug:opts.codexDebug?require('./pet-codex.cjs').currentCodex:null,
+      ownPid:process.pid,notify:()=>{render();notify()}
+    })
+    void context.poll()
+  }
   function position(point){
     if(!pet)return
     const d=point?screen.getDisplayNearestPoint(point):screen.getPrimaryDisplay()
@@ -101,7 +125,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     pet.webContents.send('pet-place',{x:cx-left,y:cy-top,direction:drag?.direction})
   }
   function relocate(){position(opts.pos)}
-  function hide(){locked=true;pet?.hide()}
+  function hide(){locked=true;context?.pause();pet?.hide()}
   function reveal(){locked=false;if(!smoke&&ready)pet?.showInactive()}
   function pass(value){
     if(!pet||ignored===value)return
@@ -112,6 +136,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     ready=false
     clearInterval(timer)
     cleanupWatch?.();cleanupWatch=null
+    context?.stop();context=null
     for(const type of ['display-removed','display-metrics-changed'])screen.off(type,relocate)
     powerMonitor.off('lock-screen',hide);powerMonitor.off('unlock-screen',reveal)
     const previous=pet
@@ -139,9 +164,10 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     powerMonitor.on('lock-screen',hide);powerMonitor.on('unlock-screen',reveal)
     relocate()
     session()
+    setupContext()
     timer=setInterval(()=>{
       if(opts.mutedUntil && opts.mutedUntil<=Date.now())opts.mutedUntil=0
-      if(!locked)render()
+      if(!locked){void context?.poll();render()}
     },1000)
     ready=true
     render(true)
@@ -172,6 +198,16 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
       fs.renameSync(target+'.tmp',target)
       save(path.join(dest,'manifest.json'),meta)
       opts.custom=data.hash;opts.name=data.name;notice=''
+    }else if(key==='context-search'){
+      if(!context)throw Error('请先开启当前应用识别')
+      await context.find(value)
+      return
+    }else if(key==='context-bind'){
+      if(!context)throw Error('请先开启当前应用识别')
+      await context.bind(value)
+      return
+    }else if(key==='context-cancel'){
+      context?.cancel();return
     }else if(key==='plugin-alert'){
       const id=value?.id
       if(typeof id!=='string'||!/^[a-z][a-z0-9-]{1,55}$/.test(id)||typeof value.enabled!=='boolean'||!canConfigurePlugin(id))throw Error('无效的插件提醒设置')
@@ -190,6 +226,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
       await init()
       if(!opts.enabled){inbox.items.clear();syncTimes.clear()}
     }
+    if(['awareness','codexDebug'].includes(key))setupContext()
     if(['home','size'].includes(key))relocate()
     save(prefs,opts)
     render();notify()
@@ -199,6 +236,16 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     if(key==='configure'&&['claude','codex','antigravity'].includes(id))return open({page:'harness-sessions',agent:id})
     if(key==='mute')return change('mute',opts.mutedUntil<=Date.now())
     if(key==='disable')return change('enabled',false)
+    if(key==='context-choose'){
+      if(!context||!canReadSessions())throw Error('请启用会话插件和当前应用识别')
+      await context.choose()
+      return open({page:'settings',section:'personalization'})
+    }
+    if(key==='context-open'){
+      const target=context?.target()
+      if(target)return open(target)
+      return
+    }
     if(key==='clear')inbox.remove(x=>!['working','review','waiting'].includes(x.status))
     const item=[...inbox.items.values()].find(x=>x.id===id)
     if(item && key==='open'){await open(item.target);item.read=true}
@@ -237,6 +284,8 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     }
   }
   return {state,init,change,post,session,action,git,refreshNote,
+    selection(){void context?.refresh()},
+    testForeground(value){if(smoke){testWindow=value;return context?.refresh()}},
     window:()=>pet,
     event(id,label,data){if(opts.enabled&&inbox.plugin(id,label,data))render()},
     tasks(id,items){

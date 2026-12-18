@@ -18,3 +18,9 @@
 .pet-plugin input{appearance:none;flex:none;width:32px;height:19px;border-radius:10px;background:var(--muted);padding:3px;margin:0;cursor:pointer}
 .pet-plugin input:checked{background:var(--accent)}.pet-plugin input:before{content:'';display:block;width:13px;height:13px;background:var(--base);border-radius:50%}.pet-plugin input:checked:before{transform:translateX(13px)}
 .pet-plugin input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.pet-context-settings .text{max-width:75%}
+.pet-context-picker{padding:14px 0;border-bottom:1px solid var(--line)}
+.pet-context-picker p{font-size:12px;color:var(--muted);margin:6px 0}
+.pet-context-picker input{width:100%;max-width:460px;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--base);color:var(--ink)}
+.pet-context-results{max-height:220px;overflow:auto}.pet-context-results button{display:flex;width:100%;text-align:left;border:0}
+.pet-context-results button span{display:flex;min-width:0;flex-direction:column}.pet-context-results strong,.pet-context-results small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pet-context-results small{color:var(--muted)}

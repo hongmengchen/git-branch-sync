@@ -15,11 +15,16 @@ strong{margin-left:5px;font-size:14px;max-width:120px;overflow:hidden;text-overf
 #count{flex:1;font-size:12px;color:var(--soft)}
 #close,#read{font-size:17px;line-height:18px;flex:none}
 footer{border-top:1px solid var(--line);font-size:12px;color:var(--soft);justify-content:space-between}
-#list{padding:5px;overflow:auto;scrollbar-width:thin;min-height:30px}
+#card-content{overflow:auto;scrollbar-width:thin;min-height:30px}
+#list{padding:5px;min-height:30px}
 #list button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 9px;text-align:left}
 #list span{flex:1;overflow:hidden;text-overflow:ellipsis}
 #list small{color:var(--accent);font-size:12px}
 #list p{margin:6px 9px;color:var(--soft)}
+#context{padding:9px 12px;border-bottom:1px solid var(--line);font-size:12px;min-width:0}
+#context-app{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#context-session{margin-top:4px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.context-actions{display:flex;gap:4px;margin-top:3px}.context-actions button{color:var(--accent);padding:4px 6px}
 #list .failed small{color:light-dark(#b03425,#ffa599)}
 #list .waiting small{color:light-dark(#8a5204,#ffd890)}
 #summary{font-weight:600;color:var(--accent)}

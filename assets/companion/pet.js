@@ -67,11 +67,23 @@ function render(){
   document.querySelector('strong').textContent=state.name
   $('count').textContent=state.items.length+' 条消息'
   $('mute').textContent=state.mutedUntil>Date.now()?'恢复提醒':'暂停一小时'
+  const context=state.context
+  $('context').hidden=!state.awareness||!context
+  if(context){
+    $('context-app').textContent=context.unavailable?'当前应用暂不可用':context.app?'当前应用 · '+context.app:'尚未识别当前应用'
+    const match=context.match
+    const source={desk:'会话工具选中',automatic:'自动识别',manual:'手动关联'}[match?.source]
+    const live={working:'进行中',waiting:'等待确认',failed:'执行失败',done:'本轮结束',cancelled:'已中断',unknown:'状态未知'}[match?.live]||'状态未知'
+    const note=match?.hasNote?(match.todoCount==null?'笔记状态未知':match.todoCount?match.todoCount+' 项待办':'笔记无待办'):'暂无笔记'
+    $('context-session').textContent=match?[source,match.title,live,note].filter(Boolean).join(' · '):context.suggestion?'发现候选会话，请选择确认':'当前会话未确认'
+    $('context-open').hidden=!match
+    $('context-choose').hidden=!state.sessions||!context.canChoose
+  }
   tip=state.items.find(x=>x.bubble)
   $('bubble').hidden=shown()||!tip||!!grab
   $('summary').textContent=tip?[tip.source,tip.label,tip.detail].filter(Boolean).join(' · ')+(state.items.filter(x=>x.bubble).length>1?'  +'+(state.items.filter(x=>x.bubble).length-1):''):''
   $('summary').title=tip?'打开'+tip.source+' · '+tip.label:''
-  const list=$('list'),scroll=list.scrollTop
+  const list=$('list'),scroll=$('card-content').scrollTop
   list.replaceChildren()
   if(!state.items.length){
     const p=document.createElement('p')
@@ -88,12 +100,14 @@ function render(){
     b.onclick=()=>jump(row.id)
     list.append(b)
   }
-  list.scrollTop=scroll
+  $('card-content').scrollTop=scroll
   place();draw()
 }
 function toggle(){ $('card').hidden=shown();render() }
 function jump(id){ $('card').hidden=true;send('open',id);render() }
 $('settings').onclick=()=>{toggle();send('settings')}
+$('context-choose').onclick=()=>{toggle();send('context-choose')}
+$('context-open').onclick=()=>{toggle();send('context-open')}
 $('read').onclick=()=>send('read',tip?.id)
 $('summary').onclick=()=>jump(tip?.id)
 $('close').onclick=toggle
