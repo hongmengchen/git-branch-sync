@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.17.0",
+    "version": "1.18.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "7b872efdc2e6feb88d9b6c0275aac2a13a9e14c5195355b0707ab5d2274437f6",
+    "sha256": "6ef5a9b16d27dc5f9917c535d8662378301bc4b73a3c0b3cd6e611937fa14691",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -39,6 +39,7 @@
         "mode",
         "list-view",
         "note-auto-sort",
+        "session-content-default",
         "harness-change",
         "codex-hooks",
         "claude-hooks",
@@ -62,7 +63,7 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 新增\r\n\r\n多个 Codex、Claude Code 或 Antigravity 会话可以共享同一份本地笔记、图片和待办。可在笔记侧栏的「关联」标签中搜索会话，或将左侧会话拖入右侧面板。\r\n\r\n## 改进\r\n\r\n共享笔记在会话列表中使用相同颜色和关联图标，跨会话待办只显示一次；从任一关联会话添加的摘录可回到对应原文。关联配置与笔记正文分开显示，支持键盘切换。\r\n\r\n## 兼容性\r\n\r\n保留现有笔记和附件，每份笔记至少关联一个会话。两个会话已有正文时，请先手动整理到一份；旧版笔记中手动复制的摘录可能需要从原会话重新摘录。备份时请保留整个本地 `notes/` 目录。"
+    "notes": "## 新增\r\n\r\n会话设置新增「默认显示会话内容」。关闭后，打开会话时先显示笔记、关联与详情；需要时可展开会话内容。\r\n\r\n## 改进\r\n\r\n会话内容支持单独收起和展开，重开时保留阅读位置；窄窗口、原文跳转和 F6 切换会按需显示会话内容。\r\n\r\n## 兼容性\r\n\r\n新设置默认开启，保留原有的会话阅读方式；独立版和 Harness Desk 插件共享设置。已有笔记和会话记录不受影响。"
   },
   {
     "id": "skill-stats",
