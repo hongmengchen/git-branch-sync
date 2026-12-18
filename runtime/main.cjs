@@ -45,12 +45,12 @@ let scheduledId,installing=false
 let win,tray,quitting=false,restarting=false,settings,installed,active,legacyMode,gitState={},working=''
 let appTransfer=null,availableVersion='',appChecked=0,pluginJob='',checkingCatalog=false,catalogError='',catalogChecked=0
 const previews=require('./update-policy.cjs').previews()
-function announce(page,body){
+function announce(page,body,failed=false){
   if(!app.isPackaged||!win||win.isVisible())return
   try{
     const {Notification}=require('electron')
     if(!Notification.isSupported())return
-    const notice=new Notification({title:'Harness Desk · 更新可用',body:body.slice(0,180)+'\n点击查看版本说明',silent:true})
+    const notice=new Notification({title:'Harness Desk · '+(failed?'更新失败':'更新可用'),body:body.slice(0,180)+'\n'+(failed?'点击查看解决方法':'点击查看版本说明'),silent:true})
     notice.once('click',()=>{if(!quitting&&!win.isDestroyed()){show();select(page).then(()=>{if(page==='settings')win.webContents.send('settings-section','updates')}).catch(()=>{})}})
     notice.show()
   }catch{} // Notifications may be disabled. The tray menu retains the preview.
@@ -568,6 +568,7 @@ async function updateOnePlugin(rows=official){
   if(!pluginJob && idleForPlugins() && catalog.some(t=>t.id===item.id && t.sha256===item.sha256) && autoCandidate(item,installed[item.id]))await installPlugin(item.id,true)
 }
 function setUpdate(state,text,progress=null){
+  if(desk && state==='error' && update!=='error')announce('settings','更新失败，可在 GitHub 下载最新安装包。',true)
   update=state;updateText=text;appTransfer=progress
   const status={ready:'waiting',error:'failed',available:'waiting',downloading:'working',applying:'working'}[state]
   if(status)pet?.post('desk','应用更新',status,{page:'settings'},{progress:progress?.percent})
@@ -593,7 +594,7 @@ async function installUpdate(restart=true){
     autoUpdater.quitAndInstall(true,restart)
   }catch(error){
     quitting=false
-    setUpdate('ready',error.message)
+    setUpdate('error',error.message || '更新失败')
     throw error
   }finally{installing=false}
 }
@@ -651,6 +652,7 @@ function initUpdates(){
 }
 async function host(action,id,value){
   if(action==='state')return snapshot()
+  if(action==='update-download' && desk)return shell.openExternal('https://github.com/hongmengchen/harness-desk/releases/latest')
   if(action==='release'){
     const target=id===appRepo?availableVersion:catalog.find(t=>!t.web&&t.id===id&&/^[a-z][a-z0-9-]{1,55}$/.test(id))?.version
     if(!target||value!==target)throw Error('版本已变化，请重新检查')

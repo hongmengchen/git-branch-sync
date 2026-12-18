@@ -60,6 +60,10 @@ export function AppUpdates({s,run}){
       <div className="text">
         <strong>{s.name}</strong><code>v{s.version}{s.availableVersion?' → v'+s.availableVersion:''}</code>
         <Progress phase={phase} text={s.updateText||'通过 GitHub Releases 获取更新'} transfer={s.appTransfer} label="应用更新进度"/>
+        {s.desk&&phase==='error'&&<div className="update-recovery">
+          <p>也可以从 GitHub 下载最新安装包，运行安装后重新打开。</p>
+          <button data-update-recovery onClick={()=>run('update-download')}>前往 GitHub 下载安装包 ↗</button>
+        </div>}
         {s.availableVersion&&<ReleaseNotes notes={s.appNotes} open={()=>run('release','harness-desk',s.availableVersion)}/>}
       </div>
       <button className="primary update-action" disabled={pending||!!s.pluginJob} onClick={()=>run('update')}>

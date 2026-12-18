@@ -6,9 +6,10 @@ const state={name:'Harness Desk',version:'1.8.0',desk:true,active:'settings',wor
  settings:{theme:'system',updates:{autoDownload:false,autoInstall:false,autoPlugins:false}},
  tools:[{id:'harness-sessions',name:'Harness Sessions',enabled:true,current:'1.14.0',contributes:{}},{id:'kube-token',name:'Kube Token',enabled:true,current:'0.9.5',contributes:{}}],
  pet:{name:'砚青',enabled:true,look:true,fixed:false,reduced:false,private:true,waiting:true,failed:true,completed:true,size:112,sessions:true,items:[],mutedUntil:0,pluginAlerts:{}}}
-let last
+let last,lastAction
 ipcMain.handle('host',(event,action,key,value)=>{
  if(action==='state')return state
+ if(action==='update-download'){lastAction=action;return}
  if(action==='pet'&&key==='plugin-alert'){last=value;if(value.enabled)delete state.pet.pluginAlerts[value.id];else state.pet.pluginAlerts[value.id]=false;event.sender.send('state',state)}
 })
 app.whenReady().then(async()=>{
@@ -31,6 +32,13 @@ app.whenReady().then(async()=>{
  await js("document.querySelector('[data-settings=personalization]').focus();document.querySelector('[data-settings=personalization]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))")
  assert.equal(await js("document.activeElement.dataset.settings"),'updates')
  assert.equal(await js("document.querySelector('#settings-panel-updates').hidden"),false)
+ assert.equal(await js("!!document.querySelector('[data-update-recovery]')"),false)
+ state.update='error';state.updateText='更新失败';win.webContents.send('state',state)
+ for(let i=0;i<50&&!await js("!!document.querySelector('[data-update-recovery]')");i++)await delay(20)
+ assert.match(await js("document.querySelector('[data-update-recovery]').textContent"),/GitHub.*安装包/)
+ await js("document.querySelector('[data-update-recovery]').click()")
+ for(let i=0;i<50&&!lastAction;i++)await delay(20)
+ assert.equal(lastAction,'update-download')
  win.webContents.send('settings-section','personalization')
  for(let i=0;i<50&&await js("document.querySelector('#settings-panel-personalization').hidden");i++)await delay(20)
  if(process.env.HD_SETTINGS_PREVIEW){await delay(200);fs.writeFileSync(process.env.HD_SETTINGS_PREVIEW,(await win.webContents.capturePage()).toPNG())}

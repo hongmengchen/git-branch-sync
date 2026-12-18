@@ -1,5 +1,7 @@
 // Pull from public releases with no write credentials in tool repositories.
 const {download,unpack,validate}=require('../runtime/catalog.cjs')
+const {fetchBytes}=require('../runtime/catalog.cjs')
+const {verifyTerminal}=require('./terminal-verify.cjs')
 const semver=require('semver')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {setTimeout:delay}=require('node:timers/promises')
@@ -45,12 +47,7 @@ async function refresh(){
         !['cli','tui'].every(k=>manifest.entries?.[k]?.file==='cli.cjs'&&manifest.entries[k].runtime==='node')||
         !fs.existsSync(path.join(root,'cli.cjs')))throw Error('Invalid native entry')
       if(item.nativeTui){
-        const file=item.id+'_windows_amd64.exe'
-        const exe=release.assets.find(a=>a.name===file)
-        if(manifest.native?.file!==item.id+'.exe'||manifest.repository!=='hongmengchen/'+item.id||
-          !exe?.digest||exe.digest!=='sha256:'+manifest.native.sha256||
-          exe.digest!=='sha256:'+require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(root,manifest.native.file))).digest('hex'))
-          throw Error('Terminal binary differs from release: '+item.id)
+        await verifyTerminal({id:item.id,version,release,manifest,root,fetchBytes})
       }
       Object.assign(item,next,{name:manifest.name,description:manifest.description,contributes:manifest.contributes||item.contributes})
     if(beta)preview.push(item)
