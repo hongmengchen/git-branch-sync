@@ -2,9 +2,9 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "description": "分支、同步和工作区变更",
-    "sha256": "92d2a0f467a4cd27bcdcad94c0aa1e99853eb02e17775731b3e07c6b38f66d0c",
+    "sha256": "46341e43738390309f1136cf01a1a2fe49c8b47f7cc51bcbc6cb87ca2a3380d9",
     "builtin": true,
     "contributes": {
       "label": "分支",
@@ -22,7 +22,7 @@
       "links": [],
       "linkedCleanup": 1
     },
-    "notes": "## 新增\r\n\r\n仓库标题栏可在文件管理器、终端或 VS Code 中打开当前仓库；分支列表支持打开对应的工作树。\r\n\r\n## 改进\r\n\r\n打开工作树前重新核对其所属仓库和目录；目录失效或未安装 VS Code 时显示提示。\r\n\r\n## 兼容性\r\n\r\n打开本地目录目前支持 Windows，独立应用和 Harness Desk 插件均可使用。"
+    "notes": "## 新增\r\n\r\n新增跨仓库清理审查面板和 Agent CLI，可扫描指定项目、生成只读计划并明确选择候选执行；独立克隆和关联工作树分别展示。\r\n\r\n## 改进\r\n\r\n清理前复核分支、默认分支、工作树和远端状态；本地步骤先于远端，远端失败时报告已完成的步骤。活动状态未知的工作树与未确认的独立克隆默认保留。\r\n\r\n## 兼容性\r\n\r\n独立应用、Harness Desk 插件和 CLI 共用清理规则。无法核实远端或合并请求时保留候选；独立克隆不会自动迁移或删除。旧版关联会话清理执行入口暂不可用，Git 分支可在跨仓库清理面板重新审查，会话不会自动归档。"
   },
   {
     "id": "harness-sessions",
