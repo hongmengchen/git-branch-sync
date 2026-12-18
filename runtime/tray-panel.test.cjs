@@ -17,3 +17,12 @@ test('tray routes sessions, keeps titles in a submenu and supports legacy plugin
   assert.equal(make([]).some(r=>r.label==='继续阅读'),false)
   assert(make([{...tool,views:false}]).some(r=>r.label==='打开会话'))
 })
+
+test('restart is a separate tray action',()=>{
+  const actions=[]
+  const menu=panel({product:'Desk',desk:true,tools:[],open:()=>{},
+    restart:()=>actions.push('restart'),quit:()=>actions.push('quit')})
+  menu.find(r=>r.label==='重启').click()
+  menu.find(r=>r.label==='退出 Desk').click()
+  assert.deepEqual(actions,['restart','quit'])
+})
