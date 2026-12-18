@@ -814,12 +814,12 @@ async function init(){
       selectedSession:()=>active===participants.session&&(smoke||win.isFocused())?petSelection:null,
       contextSearch:(query,provider)=>{
         const tool=live.get(participants.session)
-        if(!tool?.manifest.methods?.includes('session.context'))throw Error('请更新会话插件')
+        if(!installed[participants.session]?.enabled||installed[participants.session]?.web||!tool?.manifest.methods?.includes('session.context'))throw Error('请更新并启用会话插件')
         return tool.service.call('session.context','search',{query,provider})
       },
       contextSummary:(provider,id)=>{
         const tool=live.get(participants.session)
-        if(!tool?.manifest.methods?.includes('session.context'))throw Error('请更新会话插件')
+        if(!installed[participants.session]?.enabled||installed[participants.session]?.web||!tool?.manifest.methods?.includes('session.context'))throw Error('请更新并启用会话插件')
         return tool.service.call('session.context','summary',{provider,id})
       },
       open:async({page,session,agent,project,pluginAlert,focusNote,section})=>{

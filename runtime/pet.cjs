@@ -295,7 +295,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
           {page:id,project:t.repo},{detail:path.basename(t.repo),progress:t.processed*100/t.total})
       }
     },
-    stopped(id){if(id==='harness-sessions'){cleanupWatch?.();cleanupWatch=null}inbox.remove(x=>x.target.page===id);render()},
+    stopped(id){if(id==='harness-sessions'){cleanupWatch?.();cleanupWatch=null;context?.pause()}inbox.remove(x=>x.target.page===id);render()},
     dispose(){destroy();ipcMain.off('pet-action',message)}
   }
 }
