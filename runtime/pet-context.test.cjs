@@ -21,6 +21,12 @@ test('an explicit thread id and a verified HD selection associate without leakin
   assert.deepEqual(c.target(),{page:'harness-sessions',agent:'codex',session:id,focusNote:true})
   assert.equal(c.view().match.source,'automatic')
   assert.equal(c.view().match.todoCount,2)
+  assert.equal(c.view().bubble,true)
+  c.dismiss();await c.refresh()
+  assert.equal(c.view().bubble,false,'a dismissed suggestion does not immediately recur')
+  f.time=301001
+  await c.refresh()
+  assert.equal(c.view().bubble,true,'a later return may suggest the note again')
   assert(!JSON.stringify(c.view()).includes('私密会话'))
   assert(!JSON.stringify(c.view()).includes(id))
   f.win={id:'hd',pid:99,appName:'Harness Desk',title:'Harness Desk'}

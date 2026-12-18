@@ -32,7 +32,7 @@ export default function PetSettings({pet:p,run,tools=[]}){
       <section className="pet-switches">{toggle('fixed','固定位置')}{toggle('look','视线跟随')}{toggle('reduced','减少动画')}</section>
       <section className="pet-switches">{toggle('waiting','等待确认')}{toggle('failed','执行失败')}{toggle('completed','任务完成')}</section>
       <section className="pet-context-settings">
-        <div className="text"><strong>当前应用与会话</strong><p>仅在本机识别前台窗口；未确认的会话可从宠物面板手动关联。</p></div>
+        <div className="text"><strong>当前应用与会话</strong><p>仅在本机识别前台窗口；未确认时可手动关联，发现待办会短暂提醒。</p></div>
         <div className="space"/>{toggle('awareness','识别当前应用')}
       </section>
       {p.awareness&&<section className="pet-context-settings">

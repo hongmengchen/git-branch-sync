@@ -44,6 +44,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     const target=context?.target()
     const signal=target&&inbox.items.get(target.agent+':'+target.session)
     if(view?.match)view.match.live=signal&&Date.now()-signal.at<15*60*1000?signal.status:'unknown'
+    if(view&&opts.mutedUntil>Date.now())view.bubble=false
     return {...opts,sessions:!!canReadSessions(),name:pack?.name||opts.name||'砚青',notice,context:view||null,items:opts.enabled?inbox.view(opts):[]}
   }
   function render(force=false){
@@ -243,9 +244,11 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     }
     if(key==='context-open'){
       const target=context?.target()
+      context?.dismiss()
       if(target)return open(target)
       return
     }
+    if(key==='context-dismiss'){context?.dismiss();return}
     if(key==='clear')inbox.remove(x=>!['working','review','waiting'].includes(x.status))
     const item=[...inbox.items.values()].find(x=>x.id===id)
     if(item && key==='open'){await open(item.target);item.read=true}

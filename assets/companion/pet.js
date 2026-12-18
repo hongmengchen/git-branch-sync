@@ -80,6 +80,7 @@ function render(){
     $('context-choose').hidden=!state.sessions||!context.canChoose
   }
   tip=state.items.find(x=>x.bubble)
+  if(!tip&&context?.bubble&&context.match)tip={context:true,source:'当前会话',label:context.match.todoCount+' 项待办',detail:context.match.title,status:context.match.live}
   $('bubble').hidden=shown()||!tip||!!grab
   $('summary').textContent=tip?[tip.source,tip.label,tip.detail].filter(Boolean).join(' · ')+(state.items.filter(x=>x.bubble).length>1?'  +'+(state.items.filter(x=>x.bubble).length-1):''):''
   $('summary').title=tip?'打开'+tip.source+' · '+tip.label:''
@@ -108,8 +109,8 @@ function jump(id){ $('card').hidden=true;send('open',id);render() }
 $('settings').onclick=()=>{toggle();send('settings')}
 $('context-choose').onclick=()=>{toggle();send('context-choose')}
 $('context-open').onclick=()=>{toggle();send('context-open')}
-$('read').onclick=()=>send('read',tip?.id)
-$('summary').onclick=()=>jump(tip?.id)
+$('read').onclick=()=>tip?.context?send('context-dismiss'):send('read',tip?.id)
+$('summary').onclick=()=>tip?.context?send('context-open'):jump(tip?.id)
 $('close').onclick=toggle
 for(const key of ['clear','mute','disable'])$(key).onclick=()=>send(key)
 canvas.onpointerdown=e=>{

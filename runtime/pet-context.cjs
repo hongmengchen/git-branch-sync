@@ -22,8 +22,9 @@ function titleCandidate(win){
 // This controller only keeps current window metadata and transient bindings in
 // memory. Async results are discarded if the observed window changes.
 function createContext({readWindow,search,summary,selected,debug,notify,ownPid,clock=Date.now}){
-  let foreground=null,current=null,binding=null,pending=null,choices=[],searchMore=false,queryError='',unavailable=false
+  let foreground=null,current=null,binding=null,pending=null,notice=null,choices=[],searchMore=false,queryError='',unavailable=false
   const summaries=new Map()
+  const notified=new Map()
   let generation=0,searchSeq=0,busy=false,closed=false,lastKey='',lastRefresh=0
   const changed=()=>{if(!closed)notify()}
   const identity=s=>s&&['codex','claude','antigravity'].includes(s.provider)&&typeof s.id==='string'&&s.id.length>0&&s.id.length<=512
@@ -73,6 +74,11 @@ function createContext({readWindow,search,summary,selected,debug,notify,ownPid,c
           if(summaries.size>20)summaries.delete(summaries.keys().next().value)
           current.match={provider:data.provider,id:data.id,title:String(data.title||'未命名会话').slice(0,240),
             hasNote:!!data.hasNote,todoCount:Number.isSafeInteger(data.todoCount)?data.todoCount:null,source}
+          const noticeKey=data.provider+':'+data.id,last=notified.get(noticeKey)
+          if(data.hasNote&&data.todoCount>0&&(last==null||clock()-last>=300000)){
+            notice={key:noticeKey,at:clock()};notified.set(noticeKey,clock())
+            if(notified.size>50)notified.delete(notified.keys().next().value)
+          }
         }catch{if(!await still(win,seq))return;current.match=null}
       }else if(!own&&providerFor(win)==='codex'){
         const title=titleCandidate(win)
@@ -128,13 +134,15 @@ function createContext({readWindow,search,summary,selected,debug,notify,ownPid,c
     return {unavailable,app:pending?.window.app||current?.app||'',provider:current?.provider||'',canChoose:!!foreground&&foreground.pid!==ownPid&&!pending,
       match:match?{provider:match.provider,title:privateDetails?'':match.title,source:match.source,
         hasNote:match.hasNote,todoCount:match.todoCount}:null,
+      bubble:!!match&&notice?.key===match.provider+':'+match.id&&clock()-notice.at<6500,
       suggestion:current?.suggestion?{title:privateDetails?'':current.suggestion.title,provider:current.suggestion.provider}:null,
       choosing:!!pending&&!pending.bound,bound:!!pending?.bound,token:pending?.token||'',choices,searchMore,queryError}
   }
   function target(){return current?.match?{page:'harness-sessions',agent:current.match.provider,session:current.match.id,focusNote:true}:null}
   function refresh(){lastKey='';summaries.clear();return poll(true)}
-  function pause(){generation++;foreground=current=binding=pending=null;choices=[];summaries.clear();lastKey='';changed()}
-  function stop(){closed=true;generation++;foreground=current=binding=pending=null;choices=[];summaries.clear()}
-  return {poll,refresh,choose,find,bind,cancel,view,target,pause,stop}
+  function dismiss(){notice=null;changed()}
+  function pause(){generation++;foreground=current=binding=pending=notice=null;choices=[];summaries.clear();notified.clear();lastKey='';changed()}
+  function stop(){closed=true;generation++;foreground=current=binding=pending=notice=null;choices=[];summaries.clear();notified.clear()}
+  return {poll,refresh,choose,find,bind,cancel,view,target,dismiss,pause,stop}
 }
 module.exports={createContext,windowInfo,providerFor,titleCandidate}
