@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.16.1",
+    "version": "1.17.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "e581c01718cd508a7f3c2dc1cf5b087a003234452ff7e8426ac7f5204967e493",
+    "sha256": "7b872efdc2e6feb88d9b6c0275aac2a13a9e14c5195355b0707ab5d2274437f6",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -62,7 +62,7 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 改进\r\n\r\n阅读笔记时可以点击文字定位光标，按 Ctrl+Enter 进入编辑后从该位置继续输入。阅读状态仍不能直接修改正文。\r\n\r\n## 兼容性\r\n\r\n保留待办勾选、排序、现有笔记和会话数据；Markdown 中的格式、转义、代码和长笔记位置均可定位。"
+    "notes": "## 新增\r\n\r\n多个 Codex、Claude Code 或 Antigravity 会话可以共享同一份本地笔记、图片和待办。可在笔记侧栏的「关联」标签中搜索会话，或将左侧会话拖入右侧面板。\r\n\r\n## 改进\r\n\r\n共享笔记在会话列表中使用相同颜色和关联图标，跨会话待办只显示一次；从任一关联会话添加的摘录可回到对应原文。关联配置与笔记正文分开显示，支持键盘切换。\r\n\r\n## 兼容性\r\n\r\n保留现有笔记和附件，每份笔记至少关联一个会话。两个会话已有正文时，请先手动整理到一份；旧版笔记中手动复制的摘录可能需要从原会话重新摘录。备份时请保留整个本地 `notes/` 目录。"
   },
   {
     "id": "skill-stats",
