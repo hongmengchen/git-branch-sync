@@ -110,6 +110,18 @@ test('an older search response cannot replace the current manual picker results'
   assert.deepEqual(c.view().choices.map(s=>s.id),[other])
   c.stop()
 })
+test('a missing foreground window clears any transient manual association',async()=>{
+  const f=fixture(),c=f.context
+  await c.poll();await c.choose()
+  await c.bind({token:c.view().token,provider:'codex',id})
+  await c.poll()
+  assert.equal(c.view().match.source,'manual')
+  f.win=null;await c.poll()
+  assert.equal(c.target(),null)
+  f.win=makeWindow();await c.poll()
+  assert.equal(c.target(),null)
+  c.stop()
+})
 test('Codex debug adapter requires a matching process, one eligible target and a local endpoint',async()=>{
   const state={port:9335,desktop:{processId:42}}
   const page={type:'page',url:'app://-/index.html',webSocketDebuggerUrl:'ws://127.0.0.1:9335/devtools/page/abc'}

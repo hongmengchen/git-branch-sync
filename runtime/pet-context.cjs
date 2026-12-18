@@ -40,7 +40,12 @@ function createContext({readWindow,search,summary,selected,debug,notify,ownPid,c
       const wasUnavailable=unavailable
       try{win=windowInfo(await readWindow());unavailable=false}catch{win=null;unavailable=true}
       if(closed)return
-      if(!win){if(foreground||current||wasUnavailable!==unavailable){generation++;foreground=current=null;changed()}return}
+      if(!win){
+        if(foreground||current||binding||pending||wasUnavailable!==unavailable){
+          generation++;foreground=current=binding=pending=notice=null;choices=[];summaries.clear();lastKey='';changed()
+        }
+        return
+      }
       const own=win.pid===ownPid
       if(pending&&clock()-pending.at>120000){pending=null;choices=[]}
       if(binding&&clock()-binding.at>600000)binding=null
