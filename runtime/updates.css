@@ -2,6 +2,10 @@
 .app-updates section{gap:16px}
 .app-updates .app-update-row{align-items:flex-start}
 .app-updates>small{display:block;margin:8px 0 0}
+.update-recovery{margin:8px 0 2px;font-size:12px;line-height:1.5}
+.update-recovery p{margin:0 0 4px;color:var(--muted)}
+.update-recovery button{padding:2px 0;background:none;border:0;color:var(--accent);font-size:12px}
+.update-recovery button:hover{text-decoration:underline}
 .policy{width:100%;justify-content:space-between}
 .policy input,.plugin-list section>*:not(.text),.transfer svg{flex:none}
 .policy p,.plugin-list p{line-height:1.55;font-size:12px}
