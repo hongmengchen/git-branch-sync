@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hongmengchen/harness-desk/releases/latest"><strong>下载 Windows x64 安装包</strong></a> · <a href="PLUGINS.md">开发插件</a> · <a href="https://github.com/hongmengchen/harness-desk/issues/new/choose">反馈问题</a> · <a href="CONTRIBUTING.md">参与贡献</a>
+  <a href="https://github.com/hongmengchen/harness-desk/releases/latest"><strong>下载 Windows x64 安装包</strong></a> · <a href="PLUGINS.md">开发插件</a> · <a href="https://github.com/hongmengchen/harness-desk/discussions">讨论区 / Q&amp;A</a> · <a href="https://github.com/hongmengchen/harness-desk/issues/new/choose">反馈问题</a> · <a href="CONTRIBUTING.md">参与贡献</a>
 </p>
 
 ![Harness Desk 插件中心](docs/screenshot.png)
