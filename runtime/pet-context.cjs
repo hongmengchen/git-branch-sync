@@ -59,13 +59,14 @@ function createContext({readWindow,search,summary,selected,debug,notify,ownPid,c
       const seq=++generation
       current={app:win.app,provider:providerFor(win),match:null,suggestion:null}
       changed()
-      let candidate=null,source=''
+      let candidate=null,source='',method=''
       if(own&&identity(sel)){candidate=sel;source='desk'}
       else if(!own&&binding&&same(win,binding.window)){candidate=binding.session;source='manual'}
       else if(!own&&providerFor(win)==='codex'){
         const ids=new Set([...win.title.matchAll(marker)].map(match=>match[1].toLowerCase()))
         let id=ids.size===1?[...ids][0]:null
-        if(!id&&debug)id=await debug(win)
+        if(id)method='window'
+        if(!id&&debug){id=await debug(win);if(id)method='debug'}
         if(id){candidate={provider:'codex',id};source='automatic'}
       }
       if(candidate){
@@ -78,7 +79,7 @@ function createContext({readWindow,search,summary,selected,debug,notify,ownPid,c
           summaries.set(cacheKey,{at:clock(),data})
           if(summaries.size>20)summaries.delete(summaries.keys().next().value)
           current.match={provider:data.provider,id:data.id,title:String(data.title||'未命名会话').slice(0,240),
-            hasNote:!!data.hasNote,todoCount:Number.isSafeInteger(data.todoCount)?data.todoCount:null,source}
+            hasNote:!!data.hasNote,todoCount:Number.isSafeInteger(data.todoCount)?data.todoCount:null,source,method}
           const noticeKey=data.provider+':'+data.id,last=notified.get(noticeKey)
           if(data.hasNote&&data.todoCount>0&&(last==null||clock()-last>=300000)){
             notice={key:noticeKey,at:clock()};notified.set(noticeKey,clock())
@@ -144,10 +145,18 @@ function createContext({readWindow,search,summary,selected,debug,notify,ownPid,c
       choosing:!!pending&&!pending.bound,bound:!!pending?.bound,token:pending?.token||'',choices,searchMore,queryError}
   }
   function target(){return current?.match?{page:'harness-sessions',agent:current.match.provider,session:current.match.id,focusNote:true}:null}
+  async function checkedTarget(){
+    const win=foreground,match=current?.match,seq=generation
+    if(!win||!match||!await still(win,seq))return null
+    if(match.source==='desk'&&(selected()?.provider!==match.provider||selected()?.id!==match.id))return null
+    if(match.source==='manual'&&(!binding||!same(win,binding.window)||clock()-binding.at>600000))return null
+    if(match.method==='debug'&&(!debug||await debug(win)!==match.id||!await still(win,seq)))return null
+    return target()
+  }
   function refresh(){lastKey='';summaries.clear();return poll(true)}
   function dismiss(){notice=null;changed()}
   function pause(){generation++;foreground=current=binding=pending=notice=null;choices=[];summaries.clear();notified.clear();lastKey='';changed()}
   function stop(){closed=true;generation++;foreground=current=binding=pending=notice=null;choices=[];summaries.clear();notified.clear()}
-  return {poll,refresh,choose,find,bind,cancel,view,target,dismiss,pause,stop}
+  return {poll,refresh,choose,find,bind,cancel,view,target,checkedTarget,dismiss,pause,stop}
 }
 module.exports={createContext,windowInfo,providerFor,titleCandidate}

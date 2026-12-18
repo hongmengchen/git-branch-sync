@@ -243,9 +243,10 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
       return open({page:'settings',section:'personalization'})
     }
     if(key==='context-open'){
-      const target=context?.target()
+      const target=await context?.checkedTarget()
       context?.dismiss()
       if(target)return open(target)
+      void context?.refresh()
       return
     }
     if(key==='context-dismiss'){context?.dismiss();return}

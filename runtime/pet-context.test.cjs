@@ -70,6 +70,7 @@ test('manual selection binds only the captured window and is invalidated on titl
   await c.poll()
   assert.equal(c.view().match.source,'manual')
   f.win=makeWindow('另一个会话')
+  assert.equal(await c.checkedTarget(),null,'opening a stale association is refused before the next poll')
   await c.poll()
   assert.equal(c.target(),null)
   assert.equal(c.view().bound,false)
@@ -133,6 +134,16 @@ test('Codex debug adapter requires a matching process, one eligible target and a
   assert.equal(await currentCodex({pid:42},{...opts,readTargets:async()=>[{...page,webSocketDebuggerUrl:'ws://example.com:9335/devtools/page/abc'}]}),null)
   assert.equal(await currentCodex({pid:42},{...opts,readValue:async()=>'not-a-thread'}),null)
   assert.equal(reads,1)
+})
+test('opening a debug-derived session rechecks the current Codex thread',async()=>{
+  let current=id
+  const c=createContext({readWindow:()=>makeWindow(),ownPid:99,selected:()=>null,notify:()=>{},debug:async()=>current,
+    search:async()=>({items:[]}),summary:async(provider,id)=>({provider,id,title:'Fixture',hasNote:true,todoCount:1})})
+  await c.poll()
+  assert.equal((await c.checkedTarget()).session,id)
+  current=other
+  assert.equal(await c.checkedTarget(),null)
+  c.stop()
 })
 test('Codex page selection rejects ambiguous or hidden thread markers',()=>{
   const node=(value,hidden=false)=>({closest:()=>hidden,getAttribute:()=>value})
