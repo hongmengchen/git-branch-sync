@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="assets/icon.png" width="88" height="88" alt="Harness Desk Logo">
+  <img src="assets/icon.svg" width="88" height="88" alt="Harness Desk Logo">
 </p>
 
 <h1 align="center">Harness Desk</h1>
 
-<p align="center">在一个窗口管理 Git 分支、浏览 Agent 会话、查看技能使用排行。</p>
+<p align="center">在一个窗口管理开发工具、Agent 会话、技能使用与终端插件。</p>
 
 <p align="center">
   <a href="https://github.com/hongmengchen/harness-desk/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/hongmengchen/harness-desk?color=5545cd&amp;label=release"></a>
@@ -16,10 +16,9 @@
   <a href="https://github.com/hongmengchen/harness-desk/releases/latest"><strong>下载 Windows x64 安装包</strong></a> · <a href="PLUGINS.md">开发插件</a> · <a href="https://github.com/hongmengchen/harness-desk/issues/new/choose">反馈问题</a> · <a href="CONTRIBUTING.md">参与贡献</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/preview-dark.png">
-  <img src="docs/preview.png" width="100%" alt="Harness Desk · 插件管理页，可独立启停和更新三款内置工具（示例数据）">
-</picture>
+![Harness Desk 插件中心](docs/screenshot.png)
+
+*当前界面截图，展示隔离的示例数据。* · [品牌资产](docs/brand/README.md)
 
 ## 终端与脚本
 
