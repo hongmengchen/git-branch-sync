@@ -27,13 +27,13 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.18.0",
+    "version": "1.19.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "6ef5a9b16d27dc5f9917c535d8662378301bc4b73a3c0b3cd6e611937fa14691",
+    "sha256": "7383c5829333cc4787c5ffa06e4f9b8a4275ba7f9832b058064168af50b7cf1f",
     "builtin": true,
     "contributes": {
       "label": "会话",
-      "split": 292,
+      "split": 360,
       "migrateMode": true,
       "serial": [
         "mode",
@@ -63,7 +63,7 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 新增\r\n\r\n会话设置新增「默认显示会话内容」。关闭后，打开会话时先显示笔记、关联与详情；需要时可展开会话内容。\r\n\r\n## 改进\r\n\r\n会话内容支持单独收起和展开，重开时保留阅读位置；窄窗口、原文跳转和 F6 切换会按需显示会话内容。\r\n\r\n## 兼容性\r\n\r\n新设置默认开启，保留原有的会话阅读方式；独立版和 Harness Desk 插件共享设置。已有笔记和会话记录不受影响。"
+    "notes": "## 新增\r\n\r\n长按笔记中的任务手柄约 0.7 秒可复制待办内容；父任务会连同说明和子任务一起复制，也可聚焦手柄后按 Enter 复制。\r\n\r\n## 改进\r\n\r\n会话左栏默认宽度增加，标题仍保持单行，空间不足时显示省略号。复制成功或失败时会显示提示，拖动排序及键盘移动继续可用。\r\n\r\n## 兼容性\r\n\r\n保留已保存的左栏宽度；阅读和实时编辑视图均支持复制，已有笔记与任务顺序不会因复制而改变。"
   },
   {
     "id": "skill-stats",
