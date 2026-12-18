@@ -10,7 +10,7 @@ function age(timestamp,now) {
   return min<1?'刚刚':min<60?min+'m':min<1440?Math.floor(min/60)+'h':Math.floor(min/1440)+'d'
 }
 
-function panel({product,show,quit,tools,open,repos=[],running=0,desk,now=Date.now()}) {
+function panel({product,show,quit,restart,tools,open,repos=[],running=0,desk,now=Date.now()}) {
   const rows=[{label:'打开 '+product,click:show}]
   const sessions=tools.find(t=>t.contributes?.provides==='session')
   if(sessions) {
@@ -33,7 +33,8 @@ function panel({product,show,quit,tools,open,repos=[],running=0,desk,now=Date.no
     if(repos.length)rows.push({label:'同步状态 · 已开启 '+running+' / '+repos.length,submenu:repos})
     rows.push({type:'separator'},{label:'插件管理',click:()=>open('plugins')})
   }
-  rows.push({label:'设置',click:()=>open('settings')},{type:'separator'},{label:'退出 '+product,click:quit})
+  rows.push({label:'设置',click:()=>open('settings')},{type:'separator'},
+    {label:'重启',click:restart},{label:'退出 '+product,click:quit})
   return rows
 }
 module.exports={panel}

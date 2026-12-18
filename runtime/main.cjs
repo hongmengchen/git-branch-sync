@@ -42,7 +42,7 @@ const inventory=path.join(dir,'plugins.json')
 const community=require('./community.cjs')
 const {activate}=require('./lifetime.cjs')
 let scheduledId,installing=false
-let win,tray,quitting=false,settings,installed,active,legacyMode,gitState={},working=''
+let win,tray,quitting=false,restarting=false,settings,installed,active,legacyMode,gitState={},working=''
 let appTransfer=null,availableVersion='',appChecked=0,pluginJob='',checkingCatalog=false,catalogError='',catalogChecked=0
 const previews=require('./update-policy.cjs').previews()
 function announce(page,body){
@@ -230,9 +230,10 @@ function trayMenu(){
   }
   const rows=require('./tray-panel.cjs').panel({
     product:pkg.productName,desk,show,open,tools,repos,
-    running:[...jobs.values()].filter(job=>job.running).length,quit:()=>app.quit()
+    running:[...jobs.values()].filter(job=>job.running).length,
+    restart:()=>{restarting=true;app.quit()},quit:()=>app.quit()
   })
-  if(pet)rows.splice(rows.length-3,0,{label:'桌面宠物',type:'checkbox',checked:pet.state().enabled,
+  if(pet)rows.splice(rows.length-4,0,{label:'桌面宠物',type:'checkbox',checked:pet.state().enabled,
     click:()=>host('pet','enabled',!pet.state().enabled).catch(()=>show())})
   if(catalog.some(t=>autoCandidate(t,installed[t.id])))
     rows.splice(1,0,{label:'查看插件更新说明',click:()=>open('plugins')})
@@ -865,7 +866,7 @@ async function init(){
       if(!await quick.window().webContents.executeJavaScript("document.querySelector('#status')?.textContent.includes('插件')"))throw Error('快捷面板未加载')
       quick.hide()
     }
-    if(!labels.includes('设置') || !labels.includes('退出 '+pkg.productName))throw Error('托盘菜单不完整')
+    if(!labels.includes('设置') || !labels.includes('重启') || !labels.includes('退出 '+pkg.productName))throw Error('托盘菜单不完整')
     if(builtins.some(x=>x.contributes?.provides==='session' && x.methods?.includes('list-view')) && !labels.includes('会话 · 最近更新'))throw Error('托盘缺少会话视图')
     if(testingStartup)await require('./smoke.cjs').checkBackground({win,live,host,pet,terminals})
     else await require('./smoke.cjs').run({win,live,host,catalog,desk,dir,config,legacy,select,installed,updateOnePlugin,previews,pet})
@@ -878,7 +879,7 @@ else {
   app.on('before-quit',e=>{
     if(!quitting && update==='ready' && settings.updates.onExit!==false && !working && !busy()){
       e.preventDefault()
-      installUpdate(false).catch(()=>{
+      installUpdate(restarting).catch(()=>{
         // Leave the shared worker alive. The other client still owns it.
         quitting=true
         app.quit()
@@ -887,14 +888,18 @@ else {
     }
     if(!quitting && (pluginJob || linked.state?.busy || jobs().some(j=>j.busy))){
       e.preventDefault()
+      restarting=false
       dialog.showMessageBox(win,{message:'正在更新插件或执行任务，请在操作完成后退出。'})
       return
     }
     if(!quitting&&terminals.tabs.size){
       e.preventDefault()
-      approved('退出 Harness Desk？','所有活动终端将关闭。').then(async ok=>{if(ok){quitting=true;await terminals.shutdown();app.quit()}})
+      approved(restarting?'重启 Harness Desk？':'退出 Harness Desk？','所有活动终端将关闭。').then(async ok=>{
+        if(ok){quitting=true;await terminals.shutdown();app.quit()}else restarting=false
+      })
       return
     }
+    if(restarting){restarting=false;app.relaunch()}
     quick?.dispose()
     pet?.dispose()
     control?.close()
