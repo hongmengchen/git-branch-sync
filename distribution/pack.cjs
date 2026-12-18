@@ -53,6 +53,11 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  for(const file of ['runtime/worker.cjs','runtime/service.cjs'])copy(base,file)
  const modules=name==='harness-sessions'?['backend','codex-history','harness-cli','harness-history','harness-pagination','harness-projects']:
  ['backend','branch-index','branch-url','branches','changes','cleanup','legacy-sync','scheduler','settings','sync','tray-status']
+ if(name==='git-branch-manager'){
+   for(const [method,mod] of [['review-requests','review-requests'],['cleanup-scan-v2','cleanup-plan'],
+     ['open-project','open-project'],['repo-logos','repo-logo']])
+     if(identity.methods?.includes(method))modules.push(mod)
+ }
  if(name==='git-branch-manager' && fs.existsSync(path.join(base,'electron/cleanup-tasks.cjs'))){
    modules.push('cleanup-tasks')
    copy(base,'skills/git-branch-review/SKILL.md')
@@ -60,6 +65,8 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
  for(const mod of modules)copy(base,'electron/'+mod+'.cjs')
  if(name==='harness-sessions'){
  // A CLI client may start the shared worker before the desktop client.
+ if(identity.methods?.includes('harness-overview'))copy(base,'electron/session-overview.cjs')
+ if(identity.methods?.includes('open-project'))copy(base,'electron/open-project.cjs')
  if(identity.methods?.includes('codex-hooks'))copy(base,'electron/codex-hook-settings.cjs')
  if(identity.methods?.includes('claude-hooks'))copy(base,'electron/claude-hook.cjs')
  if(identity.methods?.includes('antigravity-hooks'))copy(base,'electron/antigravity-hook.cjs')

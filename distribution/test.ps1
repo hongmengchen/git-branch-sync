@@ -10,6 +10,9 @@ $env:NPM_CONFIG_REGISTRY='https://registry.npmjs.org/'
 $env:NPM_CONFIG_AUDIT='false'
 $env:NPM_CONFIG_FUND='false'
 $env:HOME=$env:USERPROFILE=$env:APPDATA=$env:LOCALAPPDATA=$work
+$env:CODEX_HOME=Join-Path $work '.codex'
+$env:CLAUDE_CONFIG_DIR=Join-Path $work '.claude'
+$env:GEMINI_CLI_HOME=$work
 $env:NODE_AUTH_TOKEN=$env:NPM_TOKEN=$null
 foreach($p in Get-ChildItem $Packages -Directory){
   $m=Get-Content (Join-Path $p.FullName 'package.json') -Raw | ConvertFrom-Json
@@ -60,6 +63,12 @@ foreach($p in Get-ChildItem $Packages -Directory){
         if(!(Test-Path $notices) -or !(Get-ChildItem -LiteralPath $notices -Filter 'parser--unified--*.txt')){throw 'Markdown parser licenses missing from npm package'}
       }
     }
+    if($p.Name -eq 'git-branch-manager'){
+      # Starting the shared backend catches missing transitive modules that
+      # --version alone never loads. The profile is isolated above.
+      node -e "const path=require('node:path'),root=process.argv[1],manifest=require(path.join(root,'plugin.json')); (async()=>{const h={};await require(path.join(root,'electron/backend.cjs')).start({dir:path.join(process.cwd(),'branch-probe'),cache:path.join(process.cwd(),'branch-cache'),legacy:path.join(process.cwd(),'missing-legacy.json'),emit(){},handle:(name,fn)=>h[name]=fn});const result=await h.initial(null,'terminal');if(!Array.isArray(result.config.repos))throw Error('Invalid repository list');if(manifest.methods.includes('repo-logos')&&!Array.isArray(await h['repo-logos']()))throw Error('Invalid logo list')})().catch(e=>{console.error(e);process.exitCode=1})" $module
+      if($LASTEXITCODE){throw 'Branch backend failed to start from npm package'}
+    }
     if($p.Name -eq 'hd-sdk'){
       node -e "const x=require('@hongmengchen/hd-sdk');if(x.defineTerminal({id:'local-test',name:'Git',command:'git'}).protocol!==1)process.exit(1)"
     }else{
@@ -69,6 +78,10 @@ foreach($p in Get-ChildItem $Packages -Directory){
       if($p.Name -eq 'harness-sessions'){
         $result=npx --offline --no-install $bin list --json | ConvertFrom-Json
         if($LASTEXITCODE -or !$result.PSObject.Properties['sessions']){throw 'Session CLI list failed from npm package'}
+      }
+      if($p.Name -eq 'git-branch-manager'){
+        $result=npx --offline --no-install $bin repos --json | ConvertFrom-Json -NoEnumerate
+        if($LASTEXITCODE -or $result -isnot [array]){throw 'Branch CLI repos failed from npm package'}
       }
       if($bin -eq 'create-hd-plugin'){
         npx --offline --no-install $bin local-test|Out-Null
