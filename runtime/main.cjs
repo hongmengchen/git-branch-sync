@@ -76,7 +76,7 @@ const entries=require('./entries.cjs')
 const {locals}=require('./local.cjs')
 const {Terminals}=require('./terminals.cjs')
 const terminals=new Terminals(msg=>{if(win&&!win.isDestroyed())win.webContents.send('terminal',msg)})
-let control,pet,quick
+let control,pet,quick,petSelection=null
 function launchers(){
   if(!desk)return []
   const result=[]
@@ -337,6 +337,10 @@ async function activateTool(id,item,background){
     }
     if(id===scheduledId && name==='state'){gitState=value;pet?.git(id,value);refreshTray();notify()}
     if(name==='notes-changed' && id===participants.session)void pet?.refreshNote(value,true)
+    if(name==='pet-selection' && id===participants.session){
+      if(active===id&&(smoke||win.isFocused())){petSelection=value;pet?.selection()}
+      return
+    }
     if(name==='session-tray' && manifest.contributes?.provides==='session'){
       tool.preview=value
       refreshTray()
@@ -373,6 +377,7 @@ async function select(id){
   if(pluginJob===id && ['applying','rollback'].includes(pluginProgress.get(id)?.phase))id='plugins'
   if(!pinned.has(id) && !installed[id]?.enabled)throw Error('请先启用插件')
   active=id
+  if(id!==participants.session){petSelection=null;pet?.selection()}
   if(id==='settings')autoStart=login.read()
   if(!pinned.has(id)&&settings.lastTool!==id){
     settings.lastTool=id
@@ -380,7 +385,10 @@ async function select(id){
   }
   layout();notify()
   if(!pinned.has(id)){
-    try{await start(id);layout();live.get(id)?.view.webContents.focus()}
+    try{
+      await start(id);layout();live.get(id)?.view.webContents.focus()
+      if(id===participants.session)live.get(id)?.view.webContents.send('tool:pet-context-request')
+    }
     catch(e){errors.set(id,e.message)}
   }
   notify()
@@ -779,6 +787,7 @@ async function init(){
     return tool.service.call(method,...args)
   })
   win.on('resize',layout)
+  win.on('focus',()=>{if(active===participants.session)live.get(active)?.view?.webContents.send('tool:pet-context-request')})
   win.on('close',e=>{
     if(quitting)return
     e.preventDefault()
@@ -802,6 +811,17 @@ async function init(){
         if(tool?.manifest.methods?.includes('session.signals'))return tool.service?.call('session.signals',since)
       },
       sessionTitle:(agent,id)=>live.get(participants.session)?.preview?.find(s=>s.agent===agent&&s.id===id)?.title?.slice(0,80),
+      selectedSession:()=>active===participants.session&&(smoke||win.isFocused())?petSelection:null,
+      contextSearch:(query,provider)=>{
+        const tool=live.get(participants.session)
+        if(!installed[participants.session]?.enabled||installed[participants.session]?.web||!tool?.manifest.methods?.includes('session.context'))throw Error('请更新并启用会话插件')
+        return tool.service.call('session.context','search',{query,provider})
+      },
+      contextSummary:(provider,id)=>{
+        const tool=live.get(participants.session)
+        if(!installed[participants.session]?.enabled||installed[participants.session]?.web||!tool?.manifest.methods?.includes('session.context'))throw Error('请更新并启用会话插件')
+        return tool.service.call('session.context','summary',{provider,id})
+      },
       open:async({page,session,agent,project,pluginAlert,focusNote,section})=>{
         if(quitting||installing)return
         if(!smoke)show()

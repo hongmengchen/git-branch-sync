@@ -29,6 +29,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist
+      - name: Verify packaged foreground observer
+        shell: pwsh
+        run: |
+          $env:HD_ASAR = (Get-Item 'release/win-unpacked/resources/app.asar').FullName
+          $binary = 'release/win-unpacked/resources/app.asar.unpacked/node_modules/@cycatz/wininfo/wininfo.win32-x64-msvc.node'
+          if (!(Test-Path $binary)) { throw 'Missing unpacked foreground observer' }
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          & ./node_modules/.bin/electron.cmd -e "const m=require(process.env.HD_ASAR+'/node_modules/@cycatz/wininfo');if(typeof m.active!=='function')process.exit(1);const w=m.active();if(w!=null&&(typeof w.id!=='string'||(w.pid!=null&&!Number.isInteger(w.pid))))process.exit(1)"
+          if ($LASTEXITCODE) { throw 'Packaged foreground observer could not load' }
+          Remove-Item Env:ELECTRON_RUN_AS_NODE
       - run: node scripts/verify-update.cjs
       - name: Smoke test including the Windows tray panel
         run: |
