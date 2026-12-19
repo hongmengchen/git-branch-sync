@@ -32,12 +32,14 @@ export interface Entry {
 export interface Focus { id: string; data?: unknown }
 export interface Alert extends Focus { title: string; message: string }
 export interface PtyEvent { id: string; bytes?: number[]; exit?: boolean }
-export interface ImportSource { id: string; name: string; count: number }
+export interface ImportSource { id: string; name: string; count: number; unit?:string; paths?:string[] }
 export interface Check { status: string; message: string }
 export interface Launch { program: string; args: string[]; cwd: string }
 type Id = { id: string }
 type Size = { cols: number; rows: number }
+export interface LegacyApp { id:string; name:string; version:string; path:string }
 type Commands = {
+  legacy_apps: [{id:string|null}, LegacyApp[] | string]
   hd_state: [undefined, State]
   hd_linked: [{ action: 'state'; data: null } | { action: 'execute'; data: Selection }, LinkedTask | null]
   hd_toggle: [Id & { enabled: boolean }, unknown]

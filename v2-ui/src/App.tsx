@@ -1,5 +1,5 @@
 import './app.css'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowUpCircle, Bell, Blocks, Check, ChevronRight, FolderOpen, RefreshCw, Settings2, SquareTerminal, X } from 'lucide-react'
 import { Mark, logo } from './brand'
 import { Console, type Request } from './Console'
@@ -7,7 +7,7 @@ import { Linked } from './Linked'
 import { Usage } from './usage'
 import { resumeRequest } from './resume'
 import { PluginFrame } from './PluginFrame'
-import { Plugins, newer } from './Plugins'
+import { Plugins, indexPlugins } from './Plugins'
 import { Preferences } from './Preferences'
 import { Dialog, Notice, type Run } from './shared'
 import { errorText, invoke, subscribe, type Alert, type Entry, type Focus, type Plugin, type State } from './host'
@@ -18,7 +18,13 @@ const toolPage = (id: string): Page => `tool:${id}`
 const clock = () => new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 const label = (p: Plugin) => p.contributes?.label || p.name
 const defaults: State['settings'] = { theme: 'system', pet: false, autostart: false }
-const mutations = new Set(['toggle', 'lock', 'install', 'uninstall', 'rollback', 'import'])
+const mutations = new Set(['toggle', 'lock', 'install', 'plugin-update', 'uninstall', 'rollback', 'import'])
+const frameKey = (p: Plugin) => JSON.stringify([p.id, p.version, p.gui])
+const visible = () => !document.hidden
+function watchVisibility(change: () => void) {
+  document.addEventListener('visibilitychange', change)
+  return () => document.removeEventListener('visibilitychange', change)
+}
 
 function useDirectory(enabled: boolean) {
   const [entries, set] = useState<Entry[]>([])
@@ -67,12 +73,14 @@ export function App() {
   const [update, setUpdate] = useState('')
   const [revision, reload] = useState<Record<string, number>>({})
   const directory = useDirectory(!!state)
+  const foreground = useSyncExternalStore(watchVisibility, visible)
   const tools = state?.plugins ?? []
   const enabled = tools.filter(p => p.enabled)
   const first = enabled.find(p => p.gui)
   const active = page ?? (first ? toolPage(first.id) : 'plugins')
   const current = enabled.find(p => toolPage(p.id) === active)
-  const changes = tools.filter(p => newer(directory.catalog.find(e => e.id === p.id), p) && !p.locked)
+  const index = useMemo(() => indexPlugins(tools, directory.catalog), [tools, directory.catalog])
+  const changes = index.updates
   const unread = notes.filter(n => n.unread).length
   const cwd = project || state?.home || ''
 
@@ -81,7 +89,9 @@ export function App() {
     if (!data) throw Error('无法读取本地设置。')
     const plugins = Array.isArray(data.plugins) ? data.plugins : []
     set({ home: data.home || '', plugins, settings: { ...defaults, ...data.settings } })
-    keep(previous => new Set([...previous].filter(id => plugins.some(p => p.id === id && p.enabled))))
+    // Retain unchanged pages. A replaced GUI should only start on its next visit.
+    const available = new Set(plugins.filter(p => p.enabled && p.gui).map(frameKey))
+    keep(previous => new Set([...previous].filter(key => available.has(key))))
     visit(previous => previous?.startsWith('tool:') &&
       !plugins.some(p => p.enabled && p.gui && toolPage(p.id) === previous) ? 'plugins' : previous)
   }
@@ -125,7 +135,7 @@ export function App() {
       state?.settings.theme === 'system' ? 'light dark' : state?.settings.theme || 'light dark'
   }, [state?.settings.theme])
   useEffect(() => {
-    if (current?.gui && !visited.has(current.id)) keep(previous => new Set(previous).add(current.id))
+    if (current?.gui && !visited.has(frameKey(current))) keep(previous => new Set(previous).add(frameKey(current)))
   }, [current, visited])
 
   function center(target = '') {
@@ -208,11 +218,11 @@ export function App() {
       </header>
       <Notice error={error} dismiss={() => fail('')}/>
       <div className="workspace">
-        {enabled.filter(p => p.gui && (visited.has(p.id) || p.id === current?.id)).map(p =>
-          <PluginFrame key={JSON.stringify([p.id, p.version, p.gui, revision[p.id]])} plugin={p}
-            active={p.id === current?.id} project={project} theme={state.settings.theme} focus={focus}/>)}
+        {enabled.filter(p => p.gui && (visited.has(frameKey(p)) || p.id === current?.id)).map(p =>
+          <PluginFrame key={frameKey(p) + ':' + (revision[p.id] || 0)} plugin={p}
+            active={p.id === current?.id} foreground={foreground} project={project} theme={state.settings.theme} focus={focus}/>)}
         <Console usage={usage} active={active === 'terminal'} request={terminal} cwd={cwd} tools={enabled} count={count}/>
-        {active === 'plugins' && <Plugins usage={usage} key={initial} {...actions} {...directory} initial={initial} plugins={tools} open={open}/>}
+        {active === 'plugins' && <Plugins usage={usage} key={initial} {...actions} {...directory} index={index} initial={initial} plugins={tools} open={open}/>}
         {active === 'settings' && <Preferences {...actions} settings={state.settings} update={update} setUpdate={setUpdate}
           changed={settings => set(previous => previous && { ...previous, settings })}/>}
       </div>

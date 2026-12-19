@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download, Monitor, Moon, RefreshCw, Sun } from 'lucide-react'
-import { invoke, type ImportSource, type Settings } from './host'
+import { invoke, type ImportSource, type LegacyApp, type Settings } from './host'
 import { logo } from './brand'
 import { Dialog, Notice, Switch, type Actions } from './shared'
 import { version } from '../package.json'
@@ -14,6 +14,12 @@ export function Preferences({ settings, changed, update, setUpdate, busy, run, e
   const [preview, show] = useState<ImportSource[]>()
   const [selected, select] = useState<string[]>([])
   const [imported, report] = useState('')
+  const [apps, setApps] = useState<LegacyApp[]>()
+  const [target, setTarget] = useState<LegacyApp>()
+  async function inspectLegacy(){
+    const result=await invoke('legacy_apps',{id:null})
+    if(Array.isArray(result)) setApps(result)
+  }
   const save = (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch }
     void run('settings', async () => {
@@ -53,9 +59,31 @@ export function Preferences({ settings, changed, update, setUpdate, busy, run, e
     {boolean('pet', '桌面助手 · 砚青', '显示悬浮助手。收到提醒时，点击砚青可前往对应工具。')}
     <h3>数据迁移</h3>
     <div className="setting row"><div className="grow">
-      <strong>从旧版导入</strong><p>按工具预览文件数量，勾选后再确认。</p>
+      <strong>从旧版导入</strong><p>按路径补齐关注仓库，其他数据按文件导入。保留新版已有设置。</p>
       {imported && <p role="status">{imported}</p>}
     </div><button onClick={inspect} disabled={!!busy}><Download/>{busy === 'preview' ? '读取中…' : '预览导入'}</button></div>
+    <div className="setting row"><div className="grow">
+      <strong>卸载旧版应用</strong>
+      <p>请先导入并核对数据，再从托盘退出旧版。仅识别当前用户默认目录的旧版安装包。</p>
+      {apps?.length===0 && <p role="status">没有找到可卸载的旧版应用。</p>}
+    </div><button disabled={!!busy} onClick={()=>run('legacy',inspectLegacy)}>{busy==='legacy'?'检查中…':'检查旧版'}</button></div>
+    {apps?.map(app=><div key={app.id} className="setting row">
+      <div className="grow"><strong>{app.name} · {app.version}</strong></div>
+      <button disabled={!!busy} onClick={()=>setTarget(app)}>核验并卸载…</button>
+    </div>)}
+    {target && <Dialog title="确认卸载旧版" busy={!!busy} close={()=>setTarget(undefined)}>
+      <div className="sheet-body"><strong>{target.name} · {target.version}</strong>
+      <p style={{overflowWrap:'anywhere'}}>{target.path}</p>
+      <p>将核对仓库路径、设置文件和笔记，备份旧配置后打开原卸载程序。新版设置优先，旧插件、授权和自动任务不会复制。请确认需要的数据已在新版可用。</p>
+      <Notice error={error}/></div>
+      <footer><button disabled={!!busy} onClick={()=>setTarget(undefined)}>取消</button>
+      <button disabled={!!busy} onClick={()=>run('retire',async()=>{
+        const message=await invoke('legacy_apps',{id:target.id})
+        if(typeof message==='string') report(message)
+        setTarget(undefined)
+        await inspectLegacy()
+      })}>{busy?'核验或卸载中…':'确认备份并卸载'}</button></footer>
+    </Dialog>}
     <h3>应用更新</h3>
     <div className="setting row">
       <img src={logo} width={36} alt=""/>
@@ -73,7 +101,9 @@ export function Preferences({ settings, changed, update, setUpdate, busy, run, e
         {preview.map(item => <label className="setting row" key={item.id}>
           <input type="checkbox" checked={selected.includes(item.id)} disabled={!!busy || !item.count}
             onChange={e => select(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))}/>
-          <strong className="grow">{item.name}</strong><small>{item.count} 个文件</small>
+          <div className="grow" style={{minWidth:0}}><strong>{item.name}</strong>
+            {item.paths?.map(path=><p key={path} style={{overflowWrap:'anywhere'}}>{path}</p>)}
+          </div><small>{item.count} {item.unit || '个文件'}</small>
         </label>)}
         <Notice error={error}/>
       </div>

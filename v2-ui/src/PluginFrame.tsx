@@ -4,7 +4,7 @@ import { asset, errorText, invoke, subscribe, type Focus, type Plugin, type Sett
 import { Mark } from './brand'
 
 type Props = {
-  plugin: Plugin; active: boolean; theme: Settings['theme']; project: string; focus?: Focus
+  plugin: Plugin; active: boolean; foreground: boolean; theme: Settings['theme']; project: string; focus?: Focus
 }
 type Outbound = { type: 'hd:event'; event: string; value: unknown }
 const event = (event: string, value: unknown): Outbound => ({ type: 'hd:event', event, value })
@@ -40,7 +40,7 @@ export function PluginFrame(props: Props) {
   return <Frame key={attempt} {...props} target={target} fail={fail}/>
 }
 
-function Frame({ plugin, active, theme, project, focus, target, fail }: Props & {
+function Frame({ plugin, active, foreground, theme, project, focus, target, fail }: Props & {
   target: URL; fail: (error: string) => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -102,7 +102,8 @@ function Frame({ plugin, active, theme, project, focus, target, fail }: Props & 
 
   useEffect(() => send.current(event('theme', theme)), [theme])
   useEffect(() => send.current(event('project', project)), [project])
-  useEffect(() => send.current(event('visibility', active)), [active])
+  const visible = active && foreground
+  useEffect(() => send.current(event('visibility', visible)), [visible])
   useEffect(() => {
     if (focus?.id === id) send.current(event('focus', focus.data ?? null))
   }, [focus, id])

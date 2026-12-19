@@ -51,7 +51,7 @@ function box(t) {
   const cli = join(root, 'node_modules', '@hongmengchen', 'harness-desk')
   cpSync(join(base, 'dist'), cli, { recursive: true })
   const entry = join(cli, 'bin', 'hd.mjs')
-  write(join(payload, 'catalog.json'), builtin.map(id => install(join(payload, 'plugins', id), id, '2.0.0-beta.1')))
+  write(join(payload, 'catalog.json'), builtin.map(id => install(join(payload, 'plugins', id), id, '2.0.0-beta.2')))
   const env = {
     USERPROFILE: home, HOME: home, LOCALAPPDATA: local, APPDATA: mkdir(join(home, 'Roaming')),
     SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, TEMP: root, TMP: root,
@@ -119,7 +119,7 @@ test('当前用户安装、显式开发目录、payload 优先级及工作目录
     write(join(dir, 'catalog.json'), builtin.map(item => install(join(dir, 'plugins', item), item, version)))
   }
   const query = ['inspect', id, '--json']
-  assert.equal(b.ok(query).version, '2.0.0-beta.1')
+  assert.equal(b.ok(query).version, '2.0.0-beta.2')
   assert.equal(b.ok(['--dev', dev, ...query]).version, version)
   assert.equal(b.ok([...query, '--payload', staged]).version, version)
   assert.equal(b.ok(query, { extraEnv: { HD_V2_PAYLOAD: staged } }).version, version)

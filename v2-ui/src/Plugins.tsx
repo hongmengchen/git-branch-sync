@@ -12,6 +12,7 @@ type Props = Actions & {
   usage: Usage
   plugins: Plugin[]
   catalog: Entry[]
+  index: ReturnType<typeof indexPlugins>
   checking: boolean
   checked: string
   catalogError: string
@@ -21,10 +22,18 @@ type Props = Actions & {
 }
 
 // Rust selects the stable or preview feed. Compare versions within that feed.
-export function newer(entry?: Entry, installed?: Plugin) {
+function newer(entry?: Entry, installed?: Plugin) {
   const next = valid(entry?.version)
   const current = valid(installed?.version)
   return !!next && !!current && gt(next, current)
+}
+
+export function indexPlugins(plugins: Plugin[], catalog: Entry[]) {
+  const entries = new Map(catalog.map(t => [t.id, t]))
+  const installed = new Map(plugins.map(t => [t.id, t]))
+  const upgrades = new Set(plugins.filter(t => newer(entries.get(t.id), t)).map(t => t.id))
+  const updates = plugins.filter(t => !t.locked && upgrades.has(t.id))
+  return { entries, installed, upgrades, updates }
 }
 const statuses = new Map([['ok', '正常'], ['expiring', '即将过期'], ['invalid', '已失效'], ['unknown', '待核实']])
 const verbs = { install: '安装', update: '更新', rollback: '回退', uninstall: '卸载' }
@@ -38,9 +47,7 @@ export function Plugins(props: Props) {
   const [filter, choose] = useState<Filter>(initial === 'updates' ? '可更新' : '已安装')
   const [query, search] = useState('')
   const [selected, select] = useState(initial === 'updates' ? '' : initial)
-  const entries = new Map(catalog.map(t => [t.id, t]))
-  const installed = new Map(plugins.map(t => [t.id, t]))
-  const updates = plugins.filter(t => newer(entries.get(t.id), t))
+  const { entries, installed, upgrades, updates } = props.index
   const list = filter === '已安装' ? plugins : filter === '发现' ? catalog : updates
   const results = list.filter(t => [t.id, t.name, installed.get(t.id)?.contributes?.label].join(' ')
     .toLowerCase().includes(query.trim().toLowerCase()))
@@ -71,7 +78,7 @@ export function Plugins(props: Props) {
         : catalogError ? '无法确认目录，请重新检查。' : filter === '可更新' ? '暂无可用更新' : '目录暂时为空'}
     </div>}
     {results.map(item => {
-      const p = installed.get(item.id), entry = entries.get(item.id), upgrade = newer(entry, p)
+      const p = installed.get(item.id), entry = entries.get(item.id), upgrade = upgrades.has(item.id)
       const running = inUse.has(item.id)
       return <section key={item.id} className="plugin-item row">
         <Mark id={item.id} size={36}/>
@@ -113,7 +120,7 @@ function Details({ p, entry, busy, run, close, error, running }: Actions & {
   const next = entry?.permissions ?? []
   const extra = canInstall ? next.filter(value => !current.includes(value)) : []
   async function apply(action: Operation) {
-    const ok = await run(action, () => {
+    const ok = await run(action === 'update' ? 'plugin-update' : action, () => {
       if (action === 'uninstall') return invoke('hd_uninstall', { id })
       if (action === 'rollback') return invoke('hd_rollback', { id })
       if (!entry || !canInstall) throw Error('此版本不可安装，请重新检查。')
@@ -151,13 +158,14 @@ function Details({ p, entry, busy, run, close, error, running }: Actions & {
       {entry && <><h3>v{entry.version} 更新说明</h3>
         <div className="notes">{entry.notes?.trim() || '当前版本暂无说明。'}</div></>}
       {running && <p role="status" className="warning">请先关闭此插件的所有终端，再变更或移除版本。</p>}
-      {op && <p className="warning" role="status">
-        {op === 'uninstall' ? '卸载将移除当前插件。请先保存工作，并确认已备份重要配置。'
-          : op === 'rollback' ? '将尝试恢复上一个可用版本。请先保存当前工作。'
-          : '请核对版本和权限。受信任的本机程序能以当前用户身份运行。'}
-      </p>}
       <Notice error={error}/>
     </div>
+    {op && <p className="warning" role="status">
+      {op === 'uninstall' ? '卸载将移除当前插件。请先保存工作，并确认已备份重要配置。'
+        : op === 'rollback' ? '将尝试恢复上一个可用版本。请先保存当前工作。'
+        : <>{op === 'update' && <>更新后将关闭旧版页面，请先保存工作。<br/></>}
+          请核对版本和权限。受信任的本机程序能以当前用户身份运行。</>}
+    </p>}
     <footer>{op ? <>
       <button disabled={!!busy} onClick={() => confirm(undefined)}>取消</button>
       <button className={op === 'uninstall' ? 'danger' : 'primary'} disabled={!!busy || running}

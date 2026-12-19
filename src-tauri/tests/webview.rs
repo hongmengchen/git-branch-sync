@@ -15,7 +15,7 @@ fn hd_state(window: WebviewWindow) -> Value {
         .allow_directory(&dir, true)
         .unwrap();
     json!({"settings":{"theme":"system","pet":false,"autostart":false},"home":"",
- "plugins":[{"id":"skill-stats","name":"Skill Stats","enabled":true,"locked":false,"version":"2.0.0-beta.1","builtin":true,
+ "plugins":[{"id":"skill-stats","name":"Skill Stats","enabled":true,"locked":false,"version":"2.0.0-beta.2","builtin":true,
  "gui":dir.join("index.html"),"contributes":{"label":"技能统计"},"permissions":[]}]})
 }
 #[tauri::command]
