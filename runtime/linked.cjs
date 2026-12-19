@@ -98,9 +98,9 @@ function createLinked({call,notify}){
       if(subject && subject.recordedBranch && subject.recordedBranch!==p.candidate.name)
         throw Error('会话记录分支与当前工作树不一致，已保护资源')
       if(subject&&!related.some(r=>r.key===subject.key))throw Error('工作树已切换，无法确认会话归属')
-      let block=''
+      let block=p.readOnly||!p.token ? p.block || '关联审查仅供查看，当前分支服务未授权执行。' : ''
       const revisions=new Map()
-      try{await check(related,revisions)}catch(e){block=e.message}
+      if(!block)try{await check(related,revisions)}catch(e){block=e.message}
       const reviewId=randomUUID()
       plan={...p,rows:related,block,reviewId,revisions}
       const {name,local,detached,remotes}=p.candidate

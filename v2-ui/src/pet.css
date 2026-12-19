@@ -1,0 +1,16 @@
+.dragon { display: block; background-repeat: no-repeat; width: 72px }
+.pet {
+  width: 100vw; height: 100vh; position: relative; display: flex;
+  border: none; padding: 0; background: transparent; user-select: none;
+  justify-content: center; align-items: end; overflow: hidden;
+}
+.pet .dragon { width: min(100vw, 92.3vh, 192px); }
+.pet .bubble {
+  position: absolute; top: 2px; max-width: 98vw; padding: 4px 8px;
+  background: var(--base); border: 1px solid var(--line); border-radius: 10px;
+  font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+@media (max-height: 120px) {
+  .pet .bubble { width: 12px; height: 12px; right: 4px; padding: 0;
+    background: var(--accent); color: transparent; border-radius: 50% }
+}

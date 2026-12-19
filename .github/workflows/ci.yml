@@ -1,7 +1,7 @@
 name: Windows
 on:
   push:
-    branches: [main]
+    branches: [main, 'refactor/tauri-v2']
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -26,6 +26,11 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Test v2 shell, lifecycle and terminal
+        working-directory: v2-ui
+        run: |
+          npm ci --ignore-scripts
+          npm test
       - run: npm ci
       - run: npm test
       - name: Verify native session selection against a synthetic window

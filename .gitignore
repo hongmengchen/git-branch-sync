@@ -18,3 +18,9 @@ shell/
 /runtime/pty-flow.cjs
 /runtime/unpack-task.cjs
 /runtime/theme.css
+
+# Tauri v2 staged build inputs
+/src-tauri/generated/
+/src-tauri/target/
+/src-tauri/gen/
+/v2/out/

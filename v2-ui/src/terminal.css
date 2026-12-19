@@ -1,0 +1,21 @@
+.console { height: 100%; display: flex; flex-direction: column }
+.launch, .terminal-strip { overflow-x: auto; flex: none; border-bottom: 1px solid var(--line) }
+.launch { padding: 6px 12px; color: var(--muted) }
+.launch select {
+  font-size: 13px; padding: 5px 8px; border-radius: 6px; color: var(--ink);
+  width: 110px; background: var(--base); border: 1px solid var(--line)
+}
+@media (max-width: 790px) {
+  .launch { flex-wrap: wrap; gap: 5px }
+  .launch button { padding-inline: 6px }
+}
+.launch > button { flex: none }
+.terminal-strip { background: var(--panel); gap: 0 }
+.terminal-strip > div { gap: 0; border-right: 1px solid var(--line); padding: 3px 4px; flex: none }
+.terminal-strip > div[data-active=true] { box-shadow: inset 0 2px var(--accent); background: var(--base) }
+.terminal-strip button { border: none; background: transparent; font-size: 12px; padding: 4px 7px }
+.terminal-body { position: relative; flex: 1; min-height: 0; overflow: auto }
+.terminal-pane { position: absolute; inset: 0; background: #15171c; padding: 10px 8px 6px 14px }
+.terminal-pane .xterm { height: 100% }
+.term-path { padding: 4px 14px; background: #15171c; color: #b8bfcd; font: 12px Consolas, monospace; justify-content: space-between }
+.term-path button { background: #282b32; border: none }

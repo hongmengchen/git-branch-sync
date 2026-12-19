@@ -1,0 +1,85 @@
+import { useState } from 'react'
+import { Download, Monitor, Moon, RefreshCw, Sun } from 'lucide-react'
+import { invoke, type ImportSource, type Settings } from './host'
+import { logo } from './brand'
+import { Dialog, Notice, Switch, type Actions } from './shared'
+import { version } from '../package.json'
+
+type Props = Actions & {
+  settings: Settings; update: string; setUpdate: (message: string) => void
+  changed: (settings: Settings) => void
+}
+
+export function Preferences({ settings, changed, update, setUpdate, busy, run, error }: Props) {
+  const [preview, show] = useState<ImportSource[]>()
+  const [selected, select] = useState<string[]>([])
+  const [imported, report] = useState('')
+  const save = (patch: Partial<Settings>) => {
+    const next = { ...settings, ...patch }
+    void run('settings', async () => {
+      await invoke('hd_settings', { settings: next })
+      changed(next)
+    })
+  }
+  async function inspect() {
+    await run('preview', async () => {
+      const items = await invoke('hd_import_preview')
+      select([])
+      show(Array.isArray(items) ? items : [])
+    })
+  }
+  async function migrate() {
+    const ok = await run('import', async () => {
+      report(await invoke('hd_import', { ids: selected }) || '已完成导入。')
+    })
+    if (ok) show(undefined)
+  }
+  const boolean = (key: 'autostart' | 'pet', label: string, description: string) =>
+    <div className="setting row">
+      <div className="grow"><strong>{label}</strong><p>{description}</p></div>
+      <Switch label={label} checked={settings[key]} disabled={!!busy}
+        change={checked => save({ [key]: checked })}/>
+    </div>
+
+  return <article className="page">
+    <header className="page-title"><h1>设置</h1></header>
+    <h3>通用</h3>
+    <div className="setting row wrap"><strong className="grow">外观</strong>
+      <div className="segments row">{([['system', '跟随系统', Monitor], ['light', '浅色', Sun], ['dark', '深色', Moon]] as const)
+        .map(([theme, label, Icon]) => <button key={theme} aria-pressed={settings.theme === theme}
+          disabled={!!busy} onClick={() => save({ theme })}><Icon/>{label}</button>)}</div>
+    </div>
+    {boolean('autostart', '开机自启', '登录系统时启动 Harness Desk。')}
+    {boolean('pet', '桌面助手 · 砚青', '显示悬浮助手。收到提醒时，点击砚青可前往对应工具。')}
+    <h3>数据迁移</h3>
+    <div className="setting row"><div className="grow">
+      <strong>从旧版导入</strong><p>按工具预览文件数量，勾选后再确认。</p>
+      {imported && <p role="status">{imported}</p>}
+    </div><button onClick={inspect} disabled={!!busy}><Download/>{busy === 'preview' ? '读取中…' : '预览导入'}</button></div>
+    <h3>应用更新</h3>
+    <div className="setting row">
+      <img src={logo} width={36} alt=""/>
+      <div className="grow"><strong>Harness Desk</strong> <small>v{version}</small>
+        <p role="status">{busy === 'update' ? '正在后台检查…' : update || '插件版本可在插件中心单独管理。'}</p>
+      </div>
+      <button disabled={!!busy} onClick={() => run('update', async () => {
+        setUpdate(await invoke('hd_update') || '服务未返回更新信息。')
+      })}><RefreshCw className={busy === 'update' ? 'spin' : ''}/>检查更新</button>
+    </div>
+    <p className="credits">砚青 · Yanqing © hongmengchen　CC BY 4.0</p>
+    {preview && <Dialog title="从旧版导入" busy={!!busy} close={() => show(undefined)}>
+      <div className="sheet-body">
+        <p>{preview.length ? '仅导入选中的项目。请先核对数量，确认后会写入新版配置。' : '没有发现可导入的数据。'}</p>
+        {preview.map(item => <label className="setting row" key={item.id}>
+          <input type="checkbox" checked={selected.includes(item.id)} disabled={!!busy || !item.count}
+            onChange={e => select(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))}/>
+          <strong className="grow">{item.name}</strong><small>{item.count} 个文件</small>
+        </label>)}
+        <Notice error={error}/>
+      </div>
+      <footer><button disabled={!!busy} onClick={() => show(undefined)}>取消</button>
+        <button className="primary" onClick={migrate} disabled={!selected.length || !!busy}>
+          {busy ? '导入中…' : '确认导入'}</button></footer>
+    </Dialog>}
+  </article>
+}
