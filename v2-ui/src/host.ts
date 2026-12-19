@@ -39,7 +39,7 @@ type Id = { id: string }
 type Size = { cols: number; rows: number }
 export interface LegacyApp { id:string; name:string; version:string; path:string }
 type Commands = {
-  legacy_apps: [{id:string|null}, LegacyApp[] | string]
+  legacy_apps: [{id:string|null; remove?:boolean}, LegacyApp[] | string]
   hd_state: [undefined, State]
   hd_linked: [{ action: 'state'; data: null } | { action: 'execute'; data: Selection }, LinkedTask | null]
   hd_toggle: [Id & { enabled: boolean }, unknown]

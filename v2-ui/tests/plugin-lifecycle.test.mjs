@@ -16,7 +16,7 @@ test('更新只卸载旧页面，重开按需加载新版本，其他插件保�
   const field = p.frameLocator('iframe[title="Harness Sessions"]').getByLabel('编辑')
   await field.fill('未提交的筛选')
   await button(p, '1 个插件可更新').click()
-  await button(p, '管理 Git Branch Manager').click()
+  await button(p, '管理 Git Branch Manager').press('Enter')
   await button(p, '更新至 v2.1.0').click()
   await p.getByRole('dialog').getByText(/更新后将关闭旧版页面/).waitFor()
   await button(p, '确认更新').click()

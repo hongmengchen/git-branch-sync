@@ -56,6 +56,7 @@ function mockHost({ initialFailure, encodedPath }) {
         if (window.fail[command]) throw Error(window.fail[command])
         const plugin = state.plugins.find(p => p.id === args?.id)
         switch (command) {
+          case 'legacy_apps': return !args.id ? [{id:'harness-desk',name:'Harness Desk',version:'1.13.0',path:'fixture'}] : args.remove ? '卸载已完成' : '核验通过'
           case 'hd_linked': {
             if (args.action === 'state') return window.linked ?? null
             if (args.action !== 'execute') throw Error('不支持的关联操作')

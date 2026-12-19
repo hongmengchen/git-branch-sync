@@ -47,6 +47,11 @@ function Test-Transfer([string]$id,[string]$backup) {
         }
       }
     }
+    if($id -eq 'skill-stats' -and $rel -eq 'owned-repository.json'){
+      if(!(Test-Path -LiteralPath $target -PathType Leaf)){throw '请先迁移 Skill Stats 仓库绑定。'}
+      Assert-Plain $target
+      if(!(Get-Content -Raw -Encoding UTF8 -LiteralPath $target|ConvertFrom-Json).Repository){throw '请检查技能仓库绑定。'}
+    }
     if($rel.StartsWith('notes\', [StringComparison]::OrdinalIgnoreCase)){
       if(!(Test-Path -LiteralPath $target -PathType Leaf)){throw '还有未迁移的会话笔记或附件。'}
       Assert-Plain $target
@@ -90,6 +95,8 @@ function Invoke-Legacy {
   $scope=if($id -eq 'harness-desk'){$products.Keys}else{@($id)}
   foreach($item in $scope){Test-Transfer $item ''}
   Assert-Plain $homeRoot
+  if($env:HD_LEGACY_MODE -eq 'verify'){return (ConvertTo-Json -InputObject '核验通过。卸载前会再次检查，并逐个校验备份文件。' -Compress)}
+  if($env:HD_LEGACY_MODE -ne 'remove'){throw '请先在新版内确认。'}
   $backup=Join-Path $homeRoot ('v1-backup-'+[guid]::NewGuid().ToString('N'))
   [void][IO.Directory]::CreateDirectory($backup)
   foreach($item in $scope){Test-Transfer $item $backup}

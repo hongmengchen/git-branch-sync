@@ -15,6 +15,7 @@ export function Preferences({ settings, changed, update, setUpdate, busy, run, e
   const [selected, select] = useState<string[]>([])
   const [imported, report] = useState('')
   const [apps, setApps] = useState<LegacyApp[]>()
+  const [verification, verified] = useState('')
   const [target, setTarget] = useState<LegacyApp>()
   async function inspectLegacy(){
     const result=await invoke('legacy_apps',{id:null})
@@ -69,20 +70,24 @@ export function Preferences({ settings, changed, update, setUpdate, busy, run, e
     </div><button disabled={!!busy} onClick={()=>run('legacy',inspectLegacy)}>{busy==='legacy'?'检查中…':'检查旧版'}</button></div>
     {apps?.map(app=><div key={app.id} className="setting row">
       <div className="grow"><strong>{app.name} · {app.version}</strong></div>
-      <button disabled={!!busy} onClick={()=>setTarget(app)}>核验并卸载…</button>
+      <button disabled={!!busy} onClick={()=>{verified('');setTarget(app)}}>核验迁移…</button>
     </div>)}
-    {target && <Dialog title="确认卸载旧版" busy={!!busy} close={()=>setTarget(undefined)}>
+    {target && <Dialog title={verification ? "确认卸载旧版" : "核验迁移数据"} busy={!!busy} close={()=>setTarget(undefined)}>
       <div className="sheet-body"><strong>{target.name} · {target.version}</strong>
       <p style={{overflowWrap:'anywhere'}}>{target.path}</p>
       <p>将核对仓库路径、设置文件和笔记，备份旧配置后打开原卸载程序。新版设置优先，旧插件、授权和自动任务不会复制。请确认需要的数据已在新版可用。</p>
+      {verification && <p role="status">{verification}</p>}
       <Notice error={error}/></div>
       <footer><button disabled={!!busy} onClick={()=>setTarget(undefined)}>取消</button>
-      <button disabled={!!busy} onClick={()=>run('retire',async()=>{
+      {!verification ? <button disabled={!!busy} onClick={()=>run('verify-legacy',async()=>{
         const message=await invoke('legacy_apps',{id:target.id})
+        if(typeof message==='string') verified(message)
+      })}>{busy?'核验中…':'开始核验'}</button> : <button disabled={!!busy} onClick={()=>run('retire',async()=>{
+        const message=await invoke('legacy_apps',{id:target.id,remove:true})
         if(typeof message==='string') report(message)
         setTarget(undefined)
         await inspectLegacy()
-      })}>{busy?'核验或卸载中…':'确认备份并卸载'}</button></footer>
+      })}>{busy?'核验或卸载中…':'确认备份并卸载'}</button>}</footer>
     </Dialog>}
     <h3>应用更新</h3>
     <div className="setting row">
