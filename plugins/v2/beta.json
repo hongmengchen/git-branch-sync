@@ -35,8 +35,8 @@
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "2.0.0-beta.2",
-    "sha256": "c93b8baa98cbbd2761356c6326f4604a325489ca977e52b3a9ae4203091da4b1",
+    "version": "2.0.0-beta.3",
+    "sha256": "f7c193366a035fe088ac36d74f3cdc621d5e1c8173ce0c7d2f45da6625321b5d",
     "permissions": [
       "history",
       "filesystem",
@@ -50,8 +50,8 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "2.0.0-beta.2",
-    "sha256": "8339ebc54aa154a9b19fecd14e9e7ccd237c08b2857c083d7c2c63649781e7e7",
+    "version": "2.0.0-beta.3",
+    "sha256": "e5a51b8e9d4179ce6793ca0b9881ccf1891bdc39bc09f4b1d848a529bbcf80a9",
     "permissions": [
       "history",
       "dialogs",
@@ -67,8 +67,8 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "2.0.0-beta.2",
-    "sha256": "bbfe9e850be9849f3bf53071afa70bc321d65680bc9dfc6cd38459c3933f15e8",
+    "version": "2.0.0-beta.3",
+    "sha256": "c6fdbae7b0133edded64a2d2fa4228a21a22e30eabcd0691ed7929989a55e93d",
     "permissions": [
       "git",
       "filesystem",
