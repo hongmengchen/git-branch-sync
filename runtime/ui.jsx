@@ -6,7 +6,7 @@ import './ui.css'
 import PetSettings from './pet-settings.jsx'
 import Linked from './linked.jsx'
 import {ReleaseNotes,AppUpdates,Progress,UpdateDock,time} from './updates.jsx'
-import Console from './console.jsx'
+import Console from './console.tsx'
 import {TerminalSquare,FolderOpen} from 'lucide-react'
 
 const icons={terminal:TerminalSquare,plugins:Blocks,settings:Settings2}

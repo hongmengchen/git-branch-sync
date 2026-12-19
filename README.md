@@ -124,6 +124,8 @@ Windows 左键单击托盘图标可打开快捷面板，查看已启用工具、
 
 ## 开发
 
+模块归属、依赖升级和性能验证见[架构与开发说明](docs/architecture.md)。
+
 使用 Windows x64 和 Node.js 24。依次运行 `npm ci`、`npm test`、`npm run build`、`npm run smoke` 和 `npm start`。构建会下载官方插件并校验 SHA256，也可设置 `PLUGIN_DIR` 指向已下载三个 ZIP 的目录。`npm run dist` 生成 NSIS 安装包。
 
 在主分支运行 [Release channels](.github/workflows/release.yml)。Windows x64 为当前发布平台，保留 macOS 构建资料。

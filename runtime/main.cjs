@@ -8,7 +8,7 @@ const {autoUpdater}=require('electron-updater')
 const {connect}=require('./service.cjs')
 const {canAutoInstall,autoCandidate,transfer}=require('./update-policy.cjs')
 const {trayEntries}=require('./tray-status.cjs')
-const {validate,readManifest,discover,download,unpack}=require('./catalog.cjs')
+const {validate,readManifest,discover,download}=require('./catalog.cjs')
 const pkg=require('../package.json')
 const desk=pkg.name==='harness-desk'
 const {onStartup,loginItem}=require('./startup.cjs')
@@ -464,8 +464,8 @@ async function manage(action,id,automatic=false){
     pluginStatus(id,'verifying','校验 SHA256 和兼容性')
     const stage=target+'.partial'
     try{
-      fs.rmSync(stage,{recursive:true,force:true})
-      const checked=unpack(bytes,entry,stage)
+      await fs.promises.rm(stage,{recursive:true,force:true})
+      const checked=await require('./unpack-task.cjs').unpackAsync(bytes,entry,stage)
       if(automatic){
         const oldManifest=readManifest(locationFor(id,old),id,old.version)
         if(checked.permissions.some(p=>!oldManifest.permissions.includes(p)))throw Error('新版本申请额外权限，请手动更新')
@@ -477,9 +477,9 @@ async function manage(action,id,automatic=false){
           next.grants=['clipboard.write']
         }
       }
-      fs.rmSync(target,{recursive:true,force:true})
-      fs.renameSync(stage,target)
-    }finally{fs.rmSync(stage,{recursive:true,force:true})}
+      await fs.promises.rm(target,{recursive:true,force:true})
+      await fs.promises.rename(stage,target)
+    }finally{await fs.promises.rm(stage,{recursive:true,force:true})}
   }
   if(live.get(id)?.service?.pending.size || (id===scheduledId&&jobs().some(j=>j.busy)))throw Error('请等待操作完成后重试')
   if(quitting||installing||linked.state?.busy||[...terminals.tabs.values()].some(t=>t.tab.tool===id))throw Error('工具正在使用，请稍后重试')
@@ -757,6 +757,10 @@ async function init(){
     show:false,icon:path.join(__dirname,'../assets/icon.png'),
     webPreferences:{backgroundThrottling:!smoke,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs')}})
   harden(win.webContents)
+  // Hidden tabs keep draining output. Only the host frame can send receipts.
+  ipcMain.on('terminal-ack',(e,id,seq)=>{
+    if(e.sender===win.webContents&&e.senderFrame===e.sender.mainFrame)terminals.ack(id,seq)
+  })
   ipcMain.on('terminal-input',(e,id,data)=>{
     if(e.sender===win.webContents&&e.senderFrame===e.sender.mainFrame&&active==='terminal'&&data)terminals.send(id,data)
   })
@@ -799,14 +803,7 @@ async function init(){
     pet=require('./pet.cjs').createPet({root:config,cache,read,save,notify,win,smoke,harden,
       canReadSessions:()=>installed[participants.session]?.enabled&&!installed[participants.session].web,
       canConfigurePlugin:id=>!!installed[id]?.version&&!installed[id].web,
-      announced:(provider,id,revision)=>{
-        const tool=live.get(participants.session)
-        if(tool?.manifest.methods?.includes('session.announced'))return tool.service?.call('session.announced',provider,id,revision)
-      },
-      reminder:(provider,id)=>{
-        const tool=live.get(participants.session)
-        if(tool?.manifest.methods?.includes('session.reminder'))return tool.service?.call('session.reminder',provider,id)
-      },
+      ...require('./session-notes.cjs').sessionNotes(()=>live.get(participants.session)),
       signals:since=>{
         const tool=live.get(participants.session)
         if(tool?.manifest.methods?.includes('session.signals'))return tool.service?.call('session.signals',since)

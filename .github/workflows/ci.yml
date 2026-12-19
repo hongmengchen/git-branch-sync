@@ -42,6 +42,8 @@ jobs:
           $env:ELECTRON_RUN_AS_NODE = '1'
           & ./node_modules/.bin/electron.cmd -e "const m=require(process.env.HD_ASAR+'/node_modules/@cycatz/wininfo');if(typeof m.active!=='function')process.exit(1);const w=m.active();if(w!=null&&(typeof w.id!=='string'||(w.pid!=null&&!Number.isInteger(w.pid))))process.exit(1)"
           if ($LASTEXITCODE) { throw 'Packaged foreground observer could not load' }
+          & ./node_modules/.bin/electron.cmd -e "const {unpackAsync}=require(process.env.HD_ASAR+'/runtime/unpack-task.cjs');require('node:assert/strict').rejects(unpackAsync(Buffer.from('bad'),{id:'test-tool',name:'Test',version:'1.0.0',sha256:'0'.repeat(64)},''),/SHA256/).then(()=>console.log('ASAR worker OK')).catch(e=>{console.error(e);process.exitCode=1})"
+          if ($LASTEXITCODE) { throw 'Packaged plugin extraction worker failed' }
           Remove-Item Env:ELECTRON_RUN_AS_NODE
       - run: node scripts/verify-update.cjs
       - name: Smoke test including the Windows tray panel

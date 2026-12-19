@@ -50,3 +50,19 @@ test('two clients share one scheduler and reject mismatched versions',async t=>{
     assert.equal((await b.call('state'))[1],true)
   }finally{a.close();b.close()}
 })
+
+test('background extraction validates bytes and writes only a compatible package',async t=>{
+  const dir=fixture(t)
+  const {unpackAsync}=require('./unpack-task.cjs')
+  const item={id:'test-tool',version:'1.0.0',name:'Test'}
+  const archive=new Zip()
+  const m={...item,engines:{harnessDesk:'>=1'},ui:'index.html',backend:'backend.cjs',icon:'icon.png',methods:[],permissions:[]}
+  archive.addFile('plugin.json',Buffer.from(JSON.stringify(m)))
+  for(const file of [m.ui,m.backend,m.icon])archive.addFile(file,Buffer.from('test'))
+  const bytes=archive.toBuffer()
+  item.sha256=createHash('sha256').update(bytes).digest('hex')
+  await assert.rejects(unpackAsync(Buffer.from('bad'),item,dir),/SHA256/)
+  assert.deepEqual(fs.readdirSync(dir),[])
+  assert.deepEqual(await unpackAsync(bytes,item,dir),m)
+  assert.equal(fs.readFileSync(path.join(dir,m.ui),'utf8'),'test')
+})

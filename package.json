@@ -1,7 +1,7 @@
 {
   "name": "harness-desk",
   "productName": "Harness Desk",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "Desktop workspace for developer tools",
   "author": "hongmengchen",
   "license": "MIT",
@@ -19,7 +19,13 @@
     "test:tray": "electron scripts/check-tray.cjs",
     "test:settings": "electron scripts/check-settings.cjs",
     "shell": "vite build runtime --base ./ --outDir ../shell --emptyOutDir",
-    "cli": "node scripts/build-cli.cjs"
+    "cli": "node scripts/build-cli.cjs",
+    "build:runtime": "node node_modules/@hongmengchen/harness-core/build.cjs && npm run typecheck",
+    "pretest:node": "npm run build:runtime",
+    "prestart": "npm run build:runtime",
+    "pretest": "npm run build:runtime",
+    "prebuild": "npm run build:runtime",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@cycatz/wininfo": "0.4.1",
@@ -36,9 +42,13 @@
     "tar": "8.1.8"
   },
   "devDependencies": {
+    "@hongmengchen/harness-core": "github:hongmengchen/harness-core#e57158b3425429dea6d5b87e38ddedb8934605ff",
+    "@types/node": "24.10.1",
+    "@types/react": "19.2.7",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^45.7.0",
     "electron-builder": "^26.0.12",
+    "typescript": "5.9.3",
     "vite": "^6.1.0"
   },
   "build": {

@@ -63,6 +63,7 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
    copy(base,'skills/git-branch-review/SKILL.md')
  }
  for(const mod of modules)copy(base,'electron/'+mod+'.cjs')
+ if(name==='harness-sessions' && fs.existsSync(path.join(base,'electron/line-index.wasm')))copy(base,'electron/line-index.wasm')
  if(name==='harness-sessions'){
  // A CLI client may start the shared worker before the desktop client.
  if(identity.methods?.includes('harness-overview'))copy(base,'electron/session-overview.cjs')

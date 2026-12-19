@@ -5,10 +5,31 @@ import {X,TerminalSquare,FolderOpen} from 'lucide-react'
 import '@xterm/xterm/css/xterm.css'
 import './console.css'
 
-function Pane({tab,active,close}){
- const container=useRef(null)
+type Frame = {data:string; seq?:number}
+type Info = {id:string; name:string; cwd:string}
+type Tab = Info & {queue:Frame[]; done?:boolean; write?:(frame:Frame)=>void}
+type Event = {tab:Info} | {id:string; focus?:boolean; exit?:number; data?:string; seq?:number}
+interface ConsoleProps {
+ s:{active:string; project?:string; launchers?:{id:string; name:string; error?:string}[]}
+ run:(action:'terminal'|'project', id?:string)=>void
+}
+declare global {
+ interface Window {
+  host:{
+   send(id:string, change:{input:string}|{size:[number,number]}):void
+   ack(id:string, seq:number):void
+   listen(listener:(event:Event)=>void):()=>void
+   invoke(action:'paste'):Promise<string>
+   invoke(action:'copy', id:null, text:string):Promise<void>
+   invoke(action:'close-terminal',id:string):Promise<boolean>
+  }
+ }
+}
+function Pane({tab,active,close}:{tab:Tab;active:boolean;close:(tab:Tab)=>void}){
+ const container=useRef<HTMLDivElement>(null)
  useEffect(()=>{
  const el=container.current
+ if(!el)return
  const t=new Terminal({fontFamily:'Cascadia Mono, Consolas, "Microsoft YaHei UI", monospace',fontSize:14,scrollback:4000,cursorBlink:true,
   theme:{background:'#15171c',foreground:'#e7e9ee',selectionBackground:'#425d82',cursor:'#78d5bb'},allowProposedApi:false,allowTransparency:false})
  const fit=new FitAddon()
@@ -22,12 +43,12 @@ function Pane({tab,active,close}){
  if(k==='c'&&t.hasSelection())window.host.invoke('copy',null,t.getSelection())
  else if(k==='v')window.host.invoke('paste').then(v=>t.paste(v))
  else if(k==='w')close(tab)
- else if(['+','=','-','_','0'].includes(k)){t.options.fontSize=k==='0'?14:Math.min(28,Math.max(10,t.options.fontSize+('+-'.includes(k)?(k==='+'?1:-1):k==='='?1:-1)));fit.fit()}
+ else if(['+','=','-','_','0'].includes(k)){t.options.fontSize=k==='0'?14:Math.min(28,Math.max(10,(t.options.fontSize??14)+('+-'.includes(k)?(k==='+'?1:-1):k==='='?1:-1)));fit.fit()}
  else return true
  e.preventDefault();return false
  })
- tab.write=s=>t.write(s)
- for(const s of tab.queue)t.write(s)
+ tab.write=({data,seq})=>t.write(data,seq===undefined?undefined:()=>window.host.ack(tab.id,seq))
+ for(const frame of tab.queue)tab.write(frame)
  tab.queue=[]
  const observer=new ResizeObserver(()=>{if(el.clientWidth&&el.clientHeight){fit.fit();t.focus()}})
  observer.observe(el)
@@ -35,12 +56,12 @@ function Pane({tab,active,close}){
  },[])
  return <div className="terminal-pane" hidden={!active} ref={container}/>
 }
-export default function Console({s,run}){
- const [tabs,render]=useState([]),[selected,pick]=useState('')
- const cache=useRef(new Map())
+export default function Console({s,run}:ConsoleProps){
+ const [tabs,render]=useState<Tab[]>([]),[selected,pick]=useState('')
+ const cache=useRef(new Map<string,Tab>())
  const visible=s.active==='terminal'
  useEffect(()=>window.host.listen(msg=>{
- if(msg.tab){
+ if('tab' in msg){
  cache.current.set(msg.tab.id,{...msg.tab,queue:[]})
  render([...cache.current.values()]);pick(msg.tab.id)
  return
@@ -49,10 +70,11 @@ export default function Console({s,run}){
  if(!tab)return
  if(msg.focus){pick(msg.id);return}
  const data=msg.data??'\r\n\x1b[90m[已退出 · '+msg.exit+']\x1b[0m\r\n'
- if(tab.write)tab.write(data);else tab.queue.push(data)
+ const frame={data,seq:msg.seq}
+ if(tab.write)tab.write(frame);else tab.queue.push(frame)
  if(msg.exit!=null){tab.done=true;render([...cache.current.values()])}
  }),[])
- async function close(tab){
+ async function close(tab:Tab){
  if(!tab.done&&!await window.host.invoke('close-terminal',tab.id))return
  cache.current.delete(tab.id)
  const left=[...cache.current.values()];render(left)
