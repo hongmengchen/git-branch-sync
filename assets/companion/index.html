@@ -10,7 +10,16 @@
 <canvas width="192" height="208" title="点击查看消息，拖动调整位置"></canvas>
 <div id="card" hidden>
   <header><strong></strong><span id="count"></span><button id="settings">设置</button><button id="close" aria-label="收起">×</button></header>
-  <div id="card-content"><section id="context" hidden><div id="context-app"></div><div id="context-session"></div><div class="context-actions"><button id="context-open">查看笔记</button><button id="context-choose">选择会话</button></div></section>
+  <div id="card-content"><section id="context" hidden><div id="context-app"></div><div id="context-session"></div><div class="context-actions"><button id="context-open">查看笔记</button><button id="context-choose">选择会话</button><button id="context-unbind" hidden>解除关联</button></div>
+    <div id="context-picker" hidden>
+      <label for="context-query">搜索要关联的会话</label>
+      <input id="context-query" type="search" maxlength="256" autocomplete="off" placeholder="搜索会话或项目">
+      <div id="context-results" role="list" aria-label="会话搜索结果"></div>
+      <p id="context-hint" aria-live="polite"></p>
+      <button id="context-cancel">取消</button>
+    </div>
+    <p id="context-error" role="alert" hidden></p>
+  </section>
   <div id="list"></div></div>
   <footer><button id="mute">静音一小时</button><button id="clear">清除已结束</button><button id="disable">关闭宠物</button></footer>
 </div>

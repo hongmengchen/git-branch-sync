@@ -25,6 +25,16 @@ footer{border-top:1px solid var(--line);font-size:12px;color:var(--soft);justify
 #context-app{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #context-session{margin-top:4px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .context-actions{display:flex;gap:4px;margin-top:3px}.context-actions button{color:var(--accent);padding:4px 6px}
+#context-picker{margin-top:8px}
+#context-picker label{display:block;color:var(--soft)}
+#context-query{width:100%;margin:5px 0;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--fg);font:inherit;user-select:text}
+#context-query:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#context-results{max-height:180px;overflow:auto;scrollbar-width:thin}
+#context-results button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;padding:6px 8px}
+#context-results button span,#context-results button small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#context-results button small,#context-hint{color:var(--soft)}
+#context-hint,#context-error{margin:5px 0;font-size:12px}
+#context-error{color:light-dark(#b03425,#ffa599)}
 #list .failed small{color:light-dark(#b03425,#ffa599)}
 #list .waiting small{color:light-dark(#8a5204,#ffd890)}
 #summary{font-weight:600;color:var(--accent)}

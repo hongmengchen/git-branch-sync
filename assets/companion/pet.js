@@ -4,6 +4,7 @@ const ctx=canvas.getContext('2d',{willReadFrequently:true})
 const image=new Image()
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 let state,pack,pos,pointer,grab,tip,action,frame=0,deadline=0,finished,pass,timeout
+let pickerToken='',pickerTimer
 const send=window.pet.send
 const mode={done:'jumping',success:'jumping',working:'running',review:'review',failed:'failed',waiting:'waiting'}
 const shown=()=>!$('card').hidden
@@ -75,9 +76,32 @@ function render(){
     const source={desk:'会话工具选中',automatic:'自动识别',manual:'手动关联'}[match?.source]
     const live={working:'进行中',waiting:'等待确认',failed:'执行失败',done:'本轮结束',cancelled:'已中断',unknown:'状态未知'}[match?.live]||'状态未知'
     const note=match?.hasNote?(match.todoCount==null?'笔记状态未知':match.todoCount?match.todoCount+' 项待办':'笔记无待办'):'暂无笔记'
-    $('context-session').textContent=match?[source,match.title,live,note].filter(Boolean).join(' · '):context.suggestion?'发现候选会话，请选择确认':'当前会话未确认'
-    $('context-open').hidden=!match
+    $('context-session').textContent=match?[source,match.title,live,note].filter(Boolean).join(' · '):context.bound?'已手动关联，返回原应用后生效':context.suggestion?'发现候选会话，请选择确认':'当前会话未确认'
+    $('context-open').hidden=!match||context.choosing
     $('context-choose').hidden=!state.sessions||!context.canChoose
+    $('context-choose').textContent=context.bound?'更换会话':'选择会话'
+    $('context-unbind').hidden=!context.bound||context.choosing
+    $('context-picker').hidden=!context.choosing
+    const error=context.pickerError||context.queryError||''
+    $('context-error').textContent=error
+    $('context-error').hidden=!error
+    if(context.choosing){
+      if(pickerToken!==context.token){
+        clearTimeout(pickerTimer);pickerToken=context.token;$('context-query').value=''
+        requestAnimationFrame(()=>{if(state?.context?.token===pickerToken)$('context-query').focus()})
+      }
+      const results=$('context-results'),waiting=context.searching||context.searchQuery!==$('context-query').value
+      results.replaceChildren()
+      if(!waiting)for(const session of context.choices){
+        const button=document.createElement('button'),title=document.createElement('span'),detail=document.createElement('small')
+        title.textContent=session.title||'未命名会话'
+        detail.textContent=[session.provider,session.workspace||'未知项目'].join(' · ')
+        button.append(title,detail)
+        button.onclick=()=>send('context-bind',{token:context.token,provider:session.provider,id:session.id})
+        results.append(button)
+      }
+      $('context-hint').textContent=waiting?'正在搜索…':context.searchMore?'结果未全部显示，请输入更具体的名称。':!context.choices.length&&!error?'没有匹配的会话。':'切换应用内的会话后，请重新关联。'
+    }else if(pickerToken){clearTimeout(pickerTimer);pickerToken=''}
   }
   tip=state.items.find(x=>x.bubble)
   if(!tip&&context?.bubble&&context.match)tip={context:true,source:'当前会话',label:context.match.todoCount+' 项待办',detail:context.match.title,status:context.match.live}
@@ -104,10 +128,18 @@ function render(){
   $('card-content').scrollTop=scroll
   place();draw()
 }
-function toggle(){ $('card').hidden=shown();render() }
+function toggle(){ if(shown()&&state?.context?.choosing)send('context-cancel');$('card').hidden=shown();render() }
 function jump(id){ $('card').hidden=true;send('open',id);render() }
 $('settings').onclick=()=>{toggle();send('settings')}
-$('context-choose').onclick=()=>{toggle();send('context-choose')}
+$('context-choose').onclick=()=>send('context-choose')
+$('context-unbind').onclick=$('context-cancel').onclick=()=>send('context-cancel')
+$('context-query').oninput=()=>{
+  clearTimeout(pickerTimer)
+  const token=state?.context?.token,query=$('context-query').value
+  render()
+  pickerTimer=setTimeout(()=>send('context-search',{token,query}),250)
+}
+$('context-query').onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();send('context-cancel')}}
 $('context-open').onclick=()=>{toggle();send('context-open')}
 $('read').onclick=()=>tip?.context?send('context-dismiss'):send('read',tip?.id)
 $('summary').onclick=()=>tip?.context?send('context-open'):jump(tip?.id)
