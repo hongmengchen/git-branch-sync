@@ -122,6 +122,20 @@ exports.run=async({win,live,host,catalog,desk,dir,config,legacy,installed,update
         const source={provider:'claude',id,title:'Fixture'}
         const {revision}=await sessions.service.call('notebook','get',source)
         await sessions.service.call('notebook','save',source,{revision,body:'- [ ] private-note-body'})
+        if(sessions.manifest.methods.includes('note-copy-image')){
+          const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+          const src=await sessions.service.call('notebook','image',source,{ext:'png',base64:png})
+          const {clipboard}=require('electron'),original=clipboard.write
+          let copied=null
+          const fake=async items=>{copied=Buffer.from(await (await items[0].getType('image/png')).arrayBuffer())}
+          try{
+            clipboard.write=fake
+            assert.equal(clipboard.write,fake,'smoke must not modify the system clipboard')
+            await sessions.service.call('note-copy-image',source,src,png)
+            assert.equal(copied?.toString('base64'),png)
+          }finally{clipboard.write=original}
+          console.log('HD image clipboard host and session worker passed')
+        }
         if(sessions.manifest.methods.includes('session.context')){
           await host('pet','awareness',true)
           const target={id:'0x100',pid:4242,appName:'Fixture Editor',title:'Fixture'}
