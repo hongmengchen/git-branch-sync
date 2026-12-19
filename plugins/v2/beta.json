@@ -1,0 +1,85 @@
+[
+  {
+    "id": "argo-token",
+    "name": "Argo Token",
+    "version": "2.0.0-beta.1",
+    "sha256": "95a0e7ecb6569202433c9cf4fcb55569fba2513f4f57ff536d905c1d8713c3ca",
+    "permissions": [],
+    "protocol": 2,
+    "platform": "win32-x64",
+    "builtin": false,
+    "notes": "加入 HD 2 的工具启动与后台健康检查，保存失败时恢复原配置。"
+  },
+  {
+    "id": "kube-token",
+    "name": "Kube Token",
+    "version": "2.0.0-beta.1",
+    "sha256": "b4ba1cf1d1f1cc8cbaecc84ed1f2cec112e95e04958642ec06e9f02fb0af6942",
+    "permissions": [],
+    "protocol": 2,
+    "platform": "win32-x64",
+    "builtin": false,
+    "notes": "按所选用户和集群验证凭据，加入 HD 2 的工具启动与后台健康检查。"
+  },
+  {
+    "id": "npm-token",
+    "name": "npm Token",
+    "version": "2.0.0-beta.1",
+    "sha256": "5ec78853cbf2aa28448ff01d0927f2a639ec2bbb956a66150de5eaf9c073c24e",
+    "permissions": [],
+    "protocol": 2,
+    "platform": "win32-x64",
+    "builtin": false,
+    "notes": "更新前核对条目身份，遇到并发修改中止写入。支持 HD 2 后台健康检查。"
+  },
+  {
+    "id": "skill-stats",
+    "name": "Skill Stats",
+    "version": "2.0.0-beta.1",
+    "sha256": "aba0bd0088d29c501408ad4f6cc7ca7c5cb7030a842e764eb0b9bf459b701aaa",
+    "permissions": [
+      "history",
+      "filesystem",
+      "copy"
+    ],
+    "protocol": 2,
+    "platform": "win32-x64",
+    "builtin": true,
+    "notes": "桌面版通过 Tauri 调用 Go 统计服务。改进增量缓存、取消扫描和路径去重。"
+  },
+  {
+    "id": "harness-sessions",
+    "name": "Harness Sessions",
+    "version": "2.0.0-beta.1",
+    "sha256": "0024b662851e1ec2a466b41f843d48164ee76a6ff1aee8d583adafb8cff1ae30",
+    "permissions": [
+      "history",
+      "dialogs",
+      "git",
+      "copy",
+      "external"
+    ],
+    "protocol": 2,
+    "platform": "win32-x64",
+    "builtin": true,
+    "notes": "桌面版与插件复用会话界面，改进会话树定位、跨轮次提醒去重与 Hook 共存。"
+  },
+  {
+    "id": "git-branch-manager",
+    "name": "Git Branch Manager",
+    "version": "2.0.0-beta.1",
+    "sha256": "19865a8411526e52d02af70bd490a50710f00fce16b21de9b5259f7336e3b3b2",
+    "permissions": [
+      "git",
+      "filesystem",
+      "dialogs",
+      "external",
+      "trash",
+      "copy"
+    ],
+    "protocol": 2,
+    "platform": "win32-x64",
+    "builtin": true,
+    "notes": "批量比较分支，改进同一仓库多工作树的同步互斥，停止调度时撤销待执行任务。"
+  }
+]
