@@ -2,41 +2,41 @@
   {
     "id": "argo-token",
     "name": "Argo Token",
-    "version": "2.0.0-beta.1",
-    "sha256": "95a0e7ecb6569202433c9cf4fcb55569fba2513f4f57ff536d905c1d8713c3ca",
+    "version": "2.0.0-beta.2",
+    "sha256": "fb0a3d0f6aad1f37af48483ce693c665f3264a45c764bae148a42e1d0a013c5d",
     "permissions": [],
     "protocol": 2,
     "platform": "win32-x64",
     "builtin": false,
-    "notes": "加入 HD 2 的工具启动与后台健康检查，保存失败时恢复原配置。"
+    "notes": "限制可选版本查询等待时间，拒绝重定向和异常响应。"
   },
   {
     "id": "kube-token",
     "name": "Kube Token",
-    "version": "2.0.0-beta.1",
-    "sha256": "b4ba1cf1d1f1cc8cbaecc84ed1f2cec112e95e04958642ec06e9f02fb0af6942",
+    "version": "2.0.0-beta.2",
+    "sha256": "fe06c42ad5f864b32a3ed9ce10a391fc80b0121f84ed216ea2642415c3cd4e48",
     "permissions": [],
     "protocol": 2,
     "platform": "win32-x64",
     "builtin": false,
-    "notes": "按所选用户和集群验证凭据，加入 HD 2 的工具启动与后台健康检查。"
+    "notes": "后台探测设置总时限，取消时释放连接，识别不完整响应。"
   },
   {
     "id": "npm-token",
     "name": "npm Token",
-    "version": "2.0.0-beta.1",
-    "sha256": "5ec78853cbf2aa28448ff01d0927f2a639ec2bbb956a66150de5eaf9c073c24e",
+    "version": "2.0.0-beta.2",
+    "sha256": "f34bfc7a685daa3fe44a5effaf3b3b11d8b63444db41f15beba6045d5c730642",
     "permissions": [],
     "protocol": 2,
     "platform": "win32-x64",
     "builtin": false,
-    "notes": "更新前核对条目身份，遇到并发修改中止写入。支持 HD 2 后台健康检查。"
+    "notes": "并发检查凭据并保持显示顺序，避免检查中断时误报成功。"
   },
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "2.0.0-beta.1",
-    "sha256": "aba0bd0088d29c501408ad4f6cc7ca7c5cb7030a842e764eb0b9bf459b701aaa",
+    "version": "2.0.0-beta.2",
+    "sha256": "c93b8baa98cbbd2761356c6326f4604a325489ca977e52b3a9ae4203091da4b1",
     "permissions": [
       "history",
       "filesystem",
@@ -45,13 +45,13 @@
     "protocol": 2,
     "platform": "win32-x64",
     "builtin": true,
-    "notes": "桌面版通过 Tauri 调用 Go 统计服务。改进增量缓存、取消扫描和路径去重。"
+    "notes": "复用读取缓冲区和压缩日志解码器，减少扫描内存分配，避免缓存截断记录。精简统计服务。"
   },
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "2.0.0-beta.1",
-    "sha256": "0024b662851e1ec2a466b41f843d48164ee76a6ff1aee8d583adafb8cff1ae30",
+    "version": "2.0.0-beta.2",
+    "sha256": "8339ebc54aa154a9b19fecd14e9e7ccd237c08b2857c083d7c2c63649781e7e7",
     "permissions": [
       "history",
       "dialogs",
@@ -62,13 +62,13 @@
     "protocol": 2,
     "platform": "win32-x64",
     "builtin": true,
-    "notes": "桌面版与插件复用会话界面，改进会话树定位、跨轮次提醒去重与 Hook 共存。"
+    "notes": "按需查询 Codex 归档，减少重复路径解析和 Antigravity 大记录占用。Rust 直接连接共享后台。"
   },
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "2.0.0-beta.1",
-    "sha256": "19865a8411526e52d02af70bd490a50710f00fce16b21de9b5259f7336e3b3b2",
+    "version": "2.0.0-beta.2",
+    "sha256": "bbfe9e850be9849f3bf53071afa70bc321d65680bc9dfc6cd38459c3933f15e8",
     "permissions": [
       "git",
       "filesystem",
@@ -80,6 +80,6 @@
     "protocol": 2,
     "platform": "win32-x64",
     "builtin": true,
-    "notes": "批量比较分支，改进同一仓库多工作树的同步互斥，停止调度时撤销待执行任务。"
+    "notes": "按路径补齐旧版关注仓库，新增项关闭同步和清理。批量读取 reflog，减少 Git 子进程，Rust 直连共享后台。"
   }
 ]

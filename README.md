@@ -16,7 +16,7 @@
   <a href="https://github.com/hongmengchen/harness-desk/releases/latest"><strong>下载 Windows x64 安装包</strong></a> · <a href="PLUGINS.md">开发插件</a> · <a href="https://github.com/hongmengchen/harness-desk/discussions">讨论区 / Q&amp;A</a> · <a href="https://github.com/hongmengchen/harness-desk/issues/new/choose">反馈问题</a> · <a href="CONTRIBUTING.md">参与贡献</a>
 </p>
 
-**2.0 Windows x64 预览版** · [下载与变更说明](https://github.com/hongmengchen/harness-desk/releases/tag/desktop-v2.0.0-beta.1) · [全新安装、按需导入与回退](docs/desktop-v2.md)
+**2.0 Windows x64 预览版** · [下载与变更说明](https://github.com/hongmengchen/harness-desk/releases/tag/desktop-v2.0.0-beta.2) · [全新安装、按需导入与回退](docs/desktop-v2.md)
 
 以下截图和安装指南对应目前的稳定版。
 
