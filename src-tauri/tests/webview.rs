@@ -57,6 +57,7 @@ fn hidden_stats_frame() {
     let root = std::env::temp_dir().join(format!("hd-wv2-test-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();
     let app=tauri::Builder::default().any_thread()
+ .plugin(tauri_plugin_updater::Builder::new().build())
  .invoke_handler(tauri::generate_handler![hd_state,hd_catalog,hd_call,hd_linked,trace])
  .setup(move|app|{
  let w=tauri::WebviewWindowBuilder::new(app,"main",tauri::WebviewUrl::App("index.html".into()))
