@@ -56,6 +56,70 @@ test('a unique matching title is a suggestion, never an automatic association',a
   assert.equal(c.target(),null)
   c.stop()
 })
+test('native Codex identity is rechecked before display and before opening the note',async()=>{
+  let observed=id,reads=0
+  const c=createContext({readWindow:()=>makeWindow(),ownPid:99,selected:()=>null,notify:()=>{},
+    native:async()=>{reads++;return observed},search:async()=>({items:[]}),
+    summary:async(provider,id)=>({provider,id,title:'Fixture',hasNote:true,todoCount:1})})
+  await c.poll()
+  assert.equal(c.view().match.source,'automatic')
+  assert.equal((await c.checkedTarget()).session,id)
+  assert.ok(reads>=3,'identity must be checked after lookup and on navigation')
+  observed=other
+  assert.equal(await c.checkedTarget(),null)
+  await c.refresh()
+  assert.equal(c.target().session,other)
+  observed=null
+  await c.refresh()
+  assert.equal(c.target(),null)
+  c.stop()
+})
+test('a changing or unavailable native identity is never attributed to the previous session',async()=>{
+  let calls=0
+  const c=createContext({readWindow:()=>makeWindow(),ownPid:99,selected:()=>null,notify:()=>{},
+    native:async()=>++calls===1?id:other,search:async()=>({items:[]}),
+    summary:async(provider,id)=>({provider,id,title:'Fixture',hasNote:true,todoCount:1})})
+  await c.poll()
+  assert.equal(c.target(),null)
+  c.stop()
+  const unavailable=createContext({readWindow:()=>makeWindow(),ownPid:99,selected:()=>null,notify:()=>{},
+    native:async()=>{throw Error('unavailable')},search:async()=>({items:[]}),summary:async()=>null})
+  await unavailable.poll()
+  assert.equal(unavailable.target(),null)
+  unavailable.stop()
+})
+test('a manual association can be changed from the pet without opening settings',async()=>{
+  const f=fixture(),c=f.context
+  await c.poll();await c.choose();await c.find('')
+  await c.bind({token:c.view().token,provider:'codex',id})
+  await c.poll()
+  assert.equal(c.view().bound,true)
+  assert.equal(c.view().canChoose,true)
+  f.results={items:[{...row,id:other}],more:false,incomplete:false}
+  await c.choose();await c.find('')
+  assert.equal(c.view().bound,false)
+  await c.bind({token:c.view().token,provider:'codex',id:other})
+  await c.poll()
+  assert.equal(c.target().session,other)
+  c.stop()
+})
+test('a manually selected Codex session is cleared when a verified native selection changes',async()=>{
+  let observed=id
+  const c=createContext({readWindow:()=>makeWindow(),ownPid:99,selected:()=>null,notify:()=>{},native:async()=>observed,
+    search:async()=>({items:[row]}),summary:async(provider,id)=>({provider,id,title:'Fixture',hasNote:true,todoCount:1})})
+  await c.poll();await c.choose();await c.find('')
+  await c.bind({token:c.view().token,provider:'codex',id})
+  await c.poll()
+  assert.equal(c.view().match.source,'manual')
+  observed=other
+  assert.equal(await c.checkedTarget(),null)
+  await c.refresh()
+  assert.equal(c.view().bound,false)
+  assert.equal(c.target(),null)
+  await c.poll()
+  assert.equal(c.target().session,other)
+  c.stop()
+})
 test('manual selection binds only the captured window and is invalidated on title, window or lock changes',async()=>{
   const f=fixture(),c=f.context
   await c.poll();await c.choose()

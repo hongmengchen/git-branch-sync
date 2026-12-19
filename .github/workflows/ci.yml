@@ -28,6 +28,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Verify native session selection against a synthetic window
+        run: npm run test:uia
       - run: npm run dist
       - name: Verify packaged foreground observer
         shell: pwsh
@@ -35,6 +37,8 @@ jobs:
           $env:HD_ASAR = (Get-Item 'release/win-unpacked/resources/app.asar').FullName
           $binary = 'release/win-unpacked/resources/app.asar.unpacked/node_modules/@cycatz/wininfo/wininfo.win32-x64-msvc.node'
           if (!(Test-Path $binary)) { throw 'Missing unpacked foreground observer' }
+          if (!(Test-Path 'release/win-unpacked/resources/pet-uia.ps1')) { throw 'Missing native session observer' }
+          if ((Get-FileHash 'runtime/pet-uia.ps1').Hash -ne (Get-FileHash 'release/win-unpacked/resources/pet-uia.ps1').Hash) { throw 'Unexpected packaged session observer' }
           $env:ELECTRON_RUN_AS_NODE = '1'
           & ./node_modules/.bin/electron.cmd -e "const m=require(process.env.HD_ASAR+'/node_modules/@cycatz/wininfo');if(typeof m.active!=='function')process.exit(1);const w=m.active();if(w!=null&&(typeof w.id!=='string'||(w.pid!=null&&!Number.isInteger(w.pid))))process.exit(1)"
           if ($LASTEXITCODE) { throw 'Packaged foreground observer could not load' }

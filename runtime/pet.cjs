@@ -1,6 +1,6 @@
 const fs=require('node:fs')
 const path=require('node:path')
-const {BrowserWindow,screen,ipcMain,dialog,powerMonitor,shell}=require('electron')
+const {app,BrowserWindow,screen,ipcMain,dialog,powerMonitor,shell}=require('electron')
 const {Inbox,watchSessions}=require('./pet-events.cjs')
 const {loadPack}=require('./pet-pack.cjs')
 const defaults={enabled:false,size:112,look:true,fixed:false,reduced:false,private:true,
@@ -29,6 +29,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
   const syncTimes=new Map()
   const began=Date.now()
   let pet,pack,cleanupWatch,timer,context,locked=false,drag,ready=false,notice='',last='',ignored,testWindow=null
+  let pickerFocused=false,pickerExpanded=false,pickerError='',nativeObserver
   function load(){
     try{
       if(/^[a-f0-9]{64}$/.test(opts.custom)){
@@ -41,6 +42,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
   }
   function state(){
     const view=context?.view(opts.private)
+    if(view)view.pickerError=pickerError
     const target=context?.target()
     const signal=target&&inbox.items.get(target.agent+':'+target.session)
     if(view?.match)view.match.live=signal&&Date.now()-signal.at<15*60*1000?signal.status:'unknown'
@@ -50,6 +52,9 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
   function render(force=false){
     if(!ready||!pet||pet.isDestroyed())return
     const s=state()
+    const expand=!!s.context?.choosing
+    if(expand!==pickerExpanded){pickerExpanded=expand;relocate()}
+    if(pickerFocused&&!expand)pickerFocus(false)
     const value=JSON.stringify(s)
     if(force||value!==last){
       last=value
@@ -95,17 +100,25 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
   }
   function setupContext(){
     context?.stop();context=null
+    nativeObserver?.stop();nativeObserver=null
     if(!opts.enabled||!opts.awareness)return
-    const {createContext}=require('./pet-context.cjs')
+    const {createContext,windowInfo,providerFor}=require('./pet-context.cjs')
+    if(process.platform==='win32'&&!smoke){
+      const script=app.isPackaged?path.join(process.resourcesPath,'pet-uia.ps1'):path.join(__dirname,'pet-uia.ps1')
+      nativeObserver=require('./pet-uia.cjs').createNativeObserver({script})
+    }
     context=createContext({
       readWindow:()=>{
         if(smoke)return testWindow
         if(process.platform!=='win32')throw Error('unsupported')
-        return require('@cycatz/wininfo').active()
+        const current=require('@cycatz/wininfo').active(),window=windowInfo(current)
+        if(nativeObserver&&(!window||providerFor(window)!=='codex'))nativeObserver.stop()
+        return current
       },
       search:(query,provider)=>contextSearch(query,provider),
       summary:(provider,id)=>contextSummary(provider,id),
       selected:()=>selectedSession(),
+      native:nativeObserver?.current,
       debug:opts.codexDebug?require('./pet-codex.cjs').currentCodex:null,
       ownPid:process.pid,notify:()=>{render();notify()}
     })
@@ -115,7 +128,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     if(!pet)return
     const d=point?screen.getDisplayNearestPoint(point):screen.getPrimaryDisplay()
     const {x,y,width,height}=d.workArea
-    const w=Math.min(width,344),h=Math.min(height,432)
+    const w=Math.min(width,pickerExpanded?420:344),h=Math.min(height,pickerExpanded?600:432)
     const size=opts.size
     const cx=clamp(point?.x??x+width-size,x+size/2+4,x+width-size/2-4)
     const cy=clamp(point?.y??y+height-size,y+size*.55+4,y+height-size*.55-4)
@@ -126,7 +139,13 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     pet.webContents.send('pet-place',{x:cx-left,y:cy-top,direction:drag?.direction})
   }
   function relocate(){position(opts.pos)}
-  function hide(){locked=true;context?.pause();pet?.hide()}
+  function pickerFocus(value){
+    if(!pet||pet.isDestroyed()||pickerFocused===value)return
+    pickerFocused=value
+    pet.setFocusable(value)
+    if(value&&!smoke){pet.show();pet.focus()}
+  }
+  function hide(){locked=true;context?.pause();nativeObserver?.stop();pet?.hide()}
   function reveal(){locked=false;if(!smoke&&ready)pet?.showInactive()}
   function pass(value){
     if(!pet||ignored===value)return
@@ -138,10 +157,12 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     clearInterval(timer)
     cleanupWatch?.();cleanupWatch=null
     context?.stop();context=null
+    nativeObserver?.stop();nativeObserver=null
     for(const type of ['display-removed','display-metrics-changed'])screen.off(type,relocate)
     powerMonitor.off('lock-screen',hide);powerMonitor.off('unlock-screen',reveal)
     const previous=pet
     pet=drag=pack=ignored=null
+    pickerFocused=pickerExpanded=false;pickerError=''
     previous?.destroy()
   }
   async function start(){
@@ -239,9 +260,20 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     if(key==='disable')return change('enabled',false)
     if(key==='context-choose'){
       if(!context||!canReadSessions())throw Error('请启用会话插件和当前应用识别')
+      pickerError=''
       await context.choose()
-      return open({page:'settings',section:'personalization'})
+      if(context?.view().choosing)pickerFocus(true)
+      return
     }
+    if(key==='context-search'){
+      if(!context||id?.token!==context.view().token)return
+      pickerError='';await context.find(id.query);return
+    }
+    if(key==='context-bind'){
+      if(!context)throw Error('请先开启当前应用识别')
+      pickerError='';await context.bind(id);return
+    }
+    if(key==='context-cancel'){pickerError='';context?.cancel();pickerFocus(false);return}
     if(key==='context-open'){
       const target=await context?.checkedTarget()
       context?.dismiss()
@@ -257,7 +289,7 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
     render(true)
   }
   function message(e,key,id){
-    if(!pet||e.sender!==pet.webContents||e.senderFrame!==e.sender.mainFrame)return
+    if(!pet||e.sender!==pet.webContents||e.senderFrame!==e.sender.mainFrame||typeof key!=='string')return
     if(key==='pass'){if(!drag)pass(!!id);return}
     if(key==='image-error'){
       notice='角色图片解码失败，请恢复内置角色';opts.enabled=false;destroy();notify();return
@@ -270,7 +302,11 @@ exports.createPet=({root,cache,read,save,notify,open,win,smoke,canReadSessions,s
       position({x,y:drag.pos.y+p.y-drag.origin.y})
     }else if(key==='drop'&&drag){
       drag=null;relocate();save(prefs,opts)
-    }else action(key,id).catch(()=>{notice='请从主窗口检查目标工具是否已启用';render()})
+    }else action(key,id).catch(()=>{
+      if(key.startsWith('context-'))pickerError=key==='context-bind'?'关联失败，应用或会话可能已变化，请重新选择。':'无法选择会话，请确认目标应用和会话插件可用。'
+      else notice='请从主窗口检查目标工具是否已启用'
+      render(true)
+    })
   }
   ipcMain.on('pet-action',message)
   function git(id,value){
