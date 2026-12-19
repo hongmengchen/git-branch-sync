@@ -27,9 +27,9 @@
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.21.0",
+    "version": "1.22.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "896fb6a3797642b172e2cc23c4a7a25bd2c40ffecc41f6ec104667924d00e317",
+    "sha256": "c8eff0dc6bf79513f8a6bf0ce8a2c6526c5b77dab2fa19d63ae37548d44e3136",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -39,6 +39,7 @@
         "mode",
         "list-view",
         "note-auto-sort",
+        "note-pin",
         "session-content-default",
         "harness-change",
         "codex-hooks",
@@ -63,7 +64,7 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 改进\r\n\r\n为 Harness Desk 桌面宠物提供当前选中会话、会话搜索以及笔记待办数量，帮助宠物关联当前工作。\r\n\r\n## 兼容性\r\n\r\n宠物摘要仅包含笔记是否存在和未完成数量，不传递笔记正文或附件。旧版 Harness Desk 仍可使用会话工具原有功能。"
+    "notes": "## 新增\r\n\r\n在「会话设置」中可开启「置顶有笔记的会话」，并选择仅置顶有未完成待办的会话，或对共享笔记只置顶一个会话。共享笔记按当前筛选范围内会话的最近更新时间选择。\r\n\r\n## 兼容性\r\n\r\n置顶默认关闭，设置由独立版和 Harness Desk 插件共用；原有笔记和原生置顶保持不变。置顶会话从原列表移到顶部，父子会话或侧聊可能分区显示。"
   },
   {
     "id": "skill-stats",
