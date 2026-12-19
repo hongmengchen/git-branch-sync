@@ -17,3 +17,4 @@ shell/
 /runtime/session-notes.cjs
 /runtime/pty-flow.cjs
 /runtime/unpack-task.cjs
+/runtime/theme.css

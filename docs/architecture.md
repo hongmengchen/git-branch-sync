@@ -12,13 +12,13 @@
 | Skill Stats | Go 统计、SQLite 解析缓存和各入口的展示 | go test ./... 和 go test -tags plugin ./... |
 | Harness Terminal 与三个令牌工具 | 终端交互、工具自己的配置与认证逻辑 | 各仓 go test ./... 和 go vet ./... |
 
-每项功能在所属仓库维护。复用的运行代码来自 [Harness Core](https://github.com/hongmengchen/harness-core)，第三方依赖仍通过各自的包管理器安装。终端主题沿用已有的 tui/theme 模块。统计工具直接使用自己现有的 SQLite 驱动，不依赖桌面宿主。
+每项功能在所属仓库维护。复用的运行代码来自 [Harness Core](https://github.com/hongmengchen/harness-core)，第三方依赖仍通过各自的包管理器安装。终端主题沿用已有的 tui/theme 模块。统计工具直接使用自己现有的 SQLite 驱动，不依赖桌面宿主。四款 GUI 都使用 Core 的 theme/theme.css。Skill Stats 用 go generate 生成内嵌副本，测试会比对内容。两个桌面工具的项目启动器来自 Core 的 desktop/project。
 
 ## 开发与分发
 
 - 保留 Electron 的窗口、托盘、内置 Node、xterm 和 ConPTY 接口。第三方 Web 页面无权直接启动终端。TypeScript 检查覆盖新模块，旧 CommonJS 仍能被插件和 CLI 直接加载。
 - 三个 Electron 项目使用 Node 24 和仓库自己的 .npmrc 执行 `npm ci`。执行 `npm run build:runtime` 会编译公共库与本仓 desktop 目录里的 .cts 文件，再检查 TS/TSX。输出写入 runtime 下明确列入 .gitignore 的文件，不能在此修改生成代码。不要让插件在运行时加载兄弟仓库。
-- 更新共享库时先通过核心库 CI，推送可访问的 Git 提交。消费端使用同一个完整提交号。npm 项目更新 package.json 和 package-lock.json 中的 Git 依赖，Go 项目执行 `go get github.com/hongmengchen/harness-core@<commit>` 并检查 go.mod、go.sum。用 `GOWORK=off` 复验，避免本地工作区遮蔽真实依赖。
+- 更新共享库时先通过核心库 CI，推送可访问的 Git 提交。消费端使用同一个完整提交号。npm 项目更新 package.json 和 package-lock.json 中的 Git 依赖，Go 项目执行 `go get github.com/hongmengchen/harness-core@<commit>` 并检查 go.mod、go.sum。终端仓库还要将 ci.yml 的可复用工作流引用锁定为该完整提交号。用 `GOWORK=off` 复验，避免本地工作区遮蔽真实依赖。
 - 提交前测试独立应用与插件的兼容性。先更新负责打包的 Desk 工作流，再分发使用新文件的工具。版本回退时一起还原源代码和锁文件。兼容性改变应单独升级协议版本。
 
 ## 性能与安全边界
