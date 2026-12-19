@@ -28,13 +28,17 @@ class Terminals{
  broker.on('message',msg=>{
  if(ended)return
  if(msg.pid)record.pid=msg.pid
- if(msg.data)this.publish({id,data:msg.data})
+ if(msg.data)this.publish({id,data:msg.data,seq:msg.seq})
  if(msg.exit!=null)end(msg.exit)
  })
  broker.once('error',()=>end(1))
  broker.once('exit',code=>end(code??1))
  broker.send({start:spec})
  return id
+ }
+ ack(id,seq){
+ const broker=this.tabs.get(id)?.broker
+ if(broker?.connected && Number.isSafeInteger(seq) && seq>0)broker.send({ack:seq})
  }
  send(id,msg){
  const entry=this.tabs.get(id)
