@@ -2,6 +2,8 @@
 
 以下原生协议仅面向官方仓库。第三方开发者请使用下文的受限网页协议。宿主固定从 hongmengchen 账户的 GitHub Releases 获取 ZIP。目录文件为 [plugins/index.json](plugins/index.json)，类型见 [plugin-api.ts](plugin-api.ts)。新工具默认不内置，在「发现」页面提供。内置工具的变更会在下次构建时打包。
 
+具有 `copy` 权限的原生插件可通过后台原生通道 `copy-image` 写入 base64 编码的 PNG 图片。宿主限制数据大小和像素尺寸，验证 PNG 并解码后写入剪贴板；该操作不提供剪贴板读取权限。
+
 ## 桌面助手事件
 
 HD 1.6 起，受信任的原生插件在 `contributes.events` 中声明 `assistant` 后，可使用已有后台通道。第三方网页插件没有此权限。使用相同的 `taskId` 更新同一任务，每次独立执行使用新 ID。
