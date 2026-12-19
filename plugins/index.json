@@ -69,9 +69,9 @@
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "0.8.0",
-    "description": "本地技能使用趋势、技能库与安装来源、关联会话和 SKILL.md 预览",
-    "sha256": "f55d5b334d06914e32df68f7f74390d6a6f8070c7a52211410bd2b14516d405c",
+    "version": "0.9.0",
+    "description": "本地技能使用趋势、安装来源与公开仓库的个人技能预览",
+    "sha256": "77de6e4f25716b5a3696eaecaf12a447677e2cc1fb9ddd185c469f67bbb4f692",
     "builtin": true,
     "contributes": {
       "events": [
@@ -87,7 +87,7 @@
         "session"
       ]
     },
-    "notes": "## 改进\n\n减少重新打开应用时重复解析日志的开销。首次读取时同步计算内容摘要，后续命中缓存可跳过解压和解析。\n\n桌面版和 HD 插件共用本机统计缓存及统一主题。\n\n## 兼容性\n\n压缩日志及至少 128 KiB 的日志会在用户缓存目录下生成 hmck/skill-stats/scan-v1.sqlite，含路径、技能记录及可能来自首条消息的短标题，不保存完整会话。打开索引时清理写入超过 30 天的条目。设置 HMCK_DISABLE_STATS_INDEX=1 可禁用，CLI 不写入该索引。"
+    "notes": "## 新增\n\n新增「我的技能」视图，可绑定公开 GitHub 仓库，按名称、说明和路径搜索技能，并预览默认分支上的 SKILL.md。\n\n## 改进\n\n列表和正文来自同一个仓库快照，并显示读取时间及可识别的提交。刷新失败时保留当前内容，绑定新仓库成功后才替换原绑定。\n\n## 兼容性\n\n仅支持公开 GitHub 仓库和 SKILL.md，暂不支持私有仓库、Git LFS 技能文件、编辑及发布。绑定、刷新及每次启动后首次打开已绑定的视图时会访问 GitHub；不会上传会话、安装技能或修改本机技能文件。"
   },
   {
     "id": "argo-token",
