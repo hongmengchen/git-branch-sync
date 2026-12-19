@@ -57,6 +57,8 @@ for(const name of repo===host?[host,'hd-sdk','create-hd-plugin']:[repo]){
    for(const [method,mod] of [['review-requests','review-requests'],['cleanup-scan-v2','cleanup-plan'],
      ['open-project','open-project'],['repo-logos','repo-logo']])
      if(identity.methods?.includes(method))modules.push(mod)
+   if(identity.methods?.includes('cleanup-scan-v2'))for(const mod of ['repo-identity','worktree-evidence'])
+     if(fs.existsSync(path.join(base,'electron',mod+'.cjs')))modules.push(mod)
  }
  if(name==='git-branch-manager' && fs.existsSync(path.join(base,'electron/cleanup-tasks.cjs'))){
    modules.push('cleanup-tasks')

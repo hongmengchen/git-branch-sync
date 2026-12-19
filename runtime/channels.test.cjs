@@ -89,9 +89,9 @@ test('Desk npm uses only the installer CLI, never a stale dist copy',t=>{
 
 test('plugin npm packages include feature-specific backend dependencies without changing older packages',t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'npm-plugin-deps-'))
- t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
- const build=(id,methods,missing)=>{
-  const dir=path.join(root,id+'-'+methods.length+(missing?'-missing':'')),portable=path.join(dir,'portable'),out=path.join(dir,'out')
+ t.after(()=>{const resolved=fs.realpathSync(root),temp=fs.realpathSync(os.tmpdir());if(path.dirname(resolved)!==temp||!path.basename(resolved).startsWith('npm-plugin-deps-'))throw Error('unexpected test cleanup path');fs.rmSync(resolved,{recursive:true,force:true})})
+ const build=(id,methods,missing,additional=[])=>{
+  const dir=path.join(root,id+'-'+methods.length+(missing?'-missing':'')+(additional.length?'-new':'')),portable=path.join(dir,'portable'),out=path.join(dir,'out')
   const put=(file,text='// fixture\n')=>{const target=path.join(dir,file);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,text)}
   const manifest={id,version:'1.0.0',methods}
   put('LICENSE','MIT\n');put('plugin.json',JSON.stringify(manifest));put('portable/plugin.json',JSON.stringify(manifest))
@@ -100,7 +100,7 @@ test('plugin npm packages include feature-specific backend dependencies without 
   const common=id==='harness-sessions'?['backend','codex-history','harness-cli','harness-history','harness-pagination','harness-projects']:
     ['backend','branch-index','branch-url','branches','changes','cleanup','legacy-sync','scheduler','settings','sync','tray-status']
   const extra=id==='harness-sessions'?['session-overview','open-project']:['review-requests','cleanup-plan','open-project','repo-logo']
-  for(const mod of [...common,...extra])if(mod!==missing)put('portable/electron/'+mod+'.cjs',mod==='harness-history'?"import('./sdk.mjs')\n":'// fixture\n')
+  for(const mod of [...common,...extra,...additional])if(mod!==missing)put('portable/electron/'+mod+'.cjs',mod==='harness-history'?"import('./sdk.mjs')\n":'// fixture\n')
   if(id==='harness-sessions')put('package-lock.json',JSON.stringify({packages:{'node_modules/@anthropic-ai/claude-agent-sdk':{version:'1.0.0'}}}))
   else{put('portable/sync.ps1');put('portable/electron/run-sync.ps1')}
   const result=spawnSync(process.execPath,[path.join(__dirname,'../distribution/pack.cjs'),id,'1.0.0',dir,portable,out],{encoding:'utf8',windowsHide:true})
@@ -112,6 +112,10 @@ test('plugin npm packages include feature-specific backend dependencies without 
  const branch=build('git-branch-manager',['review-requests','cleanup-scan-v2','open-project','repo-logos'])
  assert.equal(branch.result.status,0,branch.result.stderr)
  for(const mod of ['review-requests','cleanup-plan','open-project','repo-logo'])assert(fs.existsSync(path.join(branch.out,'electron',mod+'.cjs')))
+ for(const mod of ['repo-identity','worktree-evidence'])assert.equal(fs.existsSync(path.join(branch.out,'electron',mod+'.cjs')),false)
+ const current=build('git-branch-manager',['review-requests','cleanup-scan-v2','open-project','repo-logos'],undefined,['repo-identity','worktree-evidence'])
+ assert.equal(current.result.status,0,current.result.stderr)
+ for(const mod of ['repo-identity','worktree-evidence'])assert(fs.existsSync(path.join(current.out,'electron',mod+'.cjs')))
  const old=build('harness-sessions',[])
  assert.equal(old.result.status,0,old.result.stderr)
  assert.equal(fs.existsSync(path.join(old.out,'electron/session-overview.cjs')),false)
