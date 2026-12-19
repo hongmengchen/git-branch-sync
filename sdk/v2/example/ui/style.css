@@ -1,0 +1,10 @@
+:root { color-scheme: light dark; font: 16px/1.6 system-ui, sans-serif }
+body { margin: 0 }
+main { max-width: 48rem; margin: auto; padding: clamp(1rem, 4vw, 3rem) }
+h1 { font-size: 1.6rem; margin: 0 }
+p, output { color: light-dark(#475467, #b3c1d2) }
+textarea { display: block; box-sizing: border-box; width: 100%; min-height: 9rem; padding: .75rem; margin: .4rem 0;
+  resize: vertical; border: 1px solid #8895a4; border-radius: .5rem; font: 1rem/1.55 monospace }
+div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; margin: .75rem 0 1rem }
+button { font: inherit; cursor: pointer; color: white; background: #126656; border: 0; padding: .3rem 1rem; border-radius: .4rem }
+button:hover { background: #084d40 }

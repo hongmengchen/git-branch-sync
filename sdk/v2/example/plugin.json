@@ -1,0 +1,21 @@
+{
+  "id": "web-unique-lines",
+  "name": "行去重",
+  "version": "1.0.0",
+  "protocol": 2,
+  "type": "web",
+  "engines": {
+    "harnessDesk": "^2.0.0"
+  },
+  "platforms": [
+    "win32-x64"
+  ],
+  "entries": {
+    "gui": "ui/index.html"
+  },
+  "permissions": [],
+  "methods": [],
+  "contributes": {
+    "label": "行去重"
+  }
+}

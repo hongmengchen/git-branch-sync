@@ -26,6 +26,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: npm --prefix v2/cli test
+      - run: node --test sdk/v2/sdk.test.cjs
       - name: Test v2 shell, lifecycle and terminal
         working-directory: v2-ui
         run: |
