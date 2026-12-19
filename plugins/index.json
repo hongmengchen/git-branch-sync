@@ -2,9 +2,9 @@
   {
     "id": "git-branch-manager",
     "name": "Git Branch Manager",
-    "version": "1.8.1",
+    "version": "1.9.0",
     "description": "分支、同步和工作区变更",
-    "sha256": "61c231304cb70c2504d522c4a02284b1d0eed5852f21dce55b580843ce8eaf84",
+    "sha256": "36f4833faa3d552559fe91036f8eed6223c789c994494dbbfe55f3d95b182665",
     "builtin": true,
     "contributes": {
       "label": "分支",
@@ -22,14 +22,14 @@
       "links": [],
       "linkedCleanup": 1
     },
-    "notes": "## 修复\r\n\r\n修复 npm 安装的独立 CLI 缺少后台依赖、无法读取仓库的问题。\r\n\r\n## 改进\r\n\r\n补全合并请求、清理审查、打开项目及仓库 Logo 相关模块，发布前验证独立后台与仓库查询。\r\n\r\n## 兼容性\r\n\r\n现有桌面应用和 Harness Desk 插件配置不变；npm 用户可升级至此版本，无需删除原有配置。"
+    "notes": "## 改进\r\n\r\n一次批量比较同一基准下的多个 Git 分支，减少审查清理时启动的 Git 进程。\r\n\r\n分支列表与清理进度使用独立组件，项目目录打开逻辑与会话工具保持一致。\r\n\r\n## 兼容性\r\n\r\n旧版 Git 自动回退到逐项比较。删除前仍单独复核分支和工作树，保留原有确认与保护。"
   },
   {
     "id": "harness-sessions",
     "name": "Harness Sessions",
-    "version": "1.22.0",
+    "version": "1.23.0",
     "description": "本地 Codex、Claude Code 与 Antigravity 会话",
-    "sha256": "c8eff0dc6bf79513f8a6bf0ce8a2c6526c5b77dab2fa19d63ae37548d44e3136",
+    "sha256": "02bff85092671b560271f679b6aa914cfd10cc18cbfebb34cb9bf47a84e18463",
     "builtin": true,
     "contributes": {
       "label": "会话",
@@ -64,14 +64,14 @@
       ],
       "linkedCleanup": 1
     },
-    "notes": "## 新增\r\n\r\n在「会话设置」中可开启「置顶有笔记的会话」，并选择仅置顶有未完成待办的会话，或对共享笔记只置顶一个会话。共享笔记按当前筛选范围内会话的最近更新时间选择。\r\n\r\n## 兼容性\r\n\r\n置顶默认关闭，设置由独立版和 Harness Desk 插件共用；原有笔记和原生置顶保持不变。置顶会话从原列表移到顶部，父子会话或侧聊可能分区显示。"
+    "notes": "## 新增\r\n\r\n在笔记阅读和实时编辑视图中，右键图片并选择「复制图片」，即可复制到剪贴板。支持 PNG、JPEG 和 WebP；JPEG 与 WebP 会转换为 PNG。\r\n\r\n## 兼容性\r\n\r\n独立版可直接使用。作为 Harness Desk 插件使用时需要 HD 1.12.0 或更新版本；复制不会修改原笔记和附件。"
   },
   {
     "id": "skill-stats",
     "name": "Skill Stats",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "description": "本地技能使用趋势、技能库与安装来源、关联会话和 SKILL.md 预览",
-    "sha256": "4b985661c5ae6be0a4f85ec8aeecaa188989ff292af00c24347f33251534dde8",
+    "sha256": "f55d5b334d06914e32df68f7f74390d6a6f8070c7a52211410bd2b14516d405c",
     "builtin": true,
     "contributes": {
       "events": [
@@ -87,7 +87,7 @@
         "session"
       ]
     },
-    "notes": "## 新增\n\n新增只读技能库。未使用过的技能也能查找，可按原名、安装名、仓库、Agent、项目和管理工具筛选。详情展示维护位置、安装来源、更新工具及判断依据。\n\n识别多入口共用的安装、重叠副本、同名多来源、别名和待拉取状态。检查套件引用是否缺失或指向其他来源，支持并排查看 SKILL.md 和比较脚本、参考文件等目录差异。\n\n命令行新增 `skill-stats inventory --json`，支持 `--project` 和 `--issues`。导出隐藏本机路径与仓库地址，仍包含常规技能名。\n\n## 改进\n\n使用排行可直接定位到技能库。同名记录无法唯一归属时显示提示，保留原有计数规则。技能库复用 Markdown 预览、源码切换和复制功能。\n\n## 兼容性\n\nWindows x64 独立版和 Harness Desk 插件共用扫描设置。升级后仍默认打开使用排行，无需迁移。可在设置中添加项目和维护仓库。扫描仅核对本机文件和安装记录，不执行安装、同步或远程更新。"
+    "notes": "## 改进\n\n减少重新打开应用时重复解析日志的开销。首次读取时同步计算内容摘要，后续命中缓存可跳过解压和解析。\n\n桌面版和 HD 插件共用本机统计缓存及统一主题。\n\n## 兼容性\n\n压缩日志及至少 128 KiB 的日志会在用户缓存目录下生成 hmck/skill-stats/scan-v1.sqlite，含路径、技能记录及可能来自首条消息的短标题，不保存完整会话。打开索引时清理写入超过 30 天的条目。设置 HMCK_DISABLE_STATS_INDEX=1 可禁用，CLI 不写入该索引。"
   },
   {
     "id": "argo-token",
